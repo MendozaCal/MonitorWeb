@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Cuenta principal: debe coincidir con APP_SUPERADMIN de config.js.
+    function signedIn()   { return request.auth != null; }
+    function isSuper()    { return signedIn() && request.auth.token.email == 'admin@baseweb.local'; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)); }
+    function role()       { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol; }
+    function isAdmin()    { return isSuper() || (hasProfile() && role() == 'admin'); }
+    function isEditor()   { return isAdmin() || (hasProfile() && role() == 'editor'); }
+    function isViewer()   { return isEditor() || (hasProfile() && role() == 'lector'); }
+
+    // Perfiles de usuario: cada uno lee el suyo; el administrador lee y gestiona todos.
+    match /usuarios/{u} {
+      allow read: if signedIn() && (request.auth.uid == u || isAdmin());
+      allow write: if isAdmin();
+    }
+    // Estructura de hojas y lista de asesores: solo administradores escriben.
+    match /config/{doc} { allow read: if isViewer(); allow write: if isAdmin(); }
+    match /master/{doc} { allow read: if isViewer(); allow write: if isAdmin(); }
+    // Datos de las demás hojas: editores y administradores escriben.
+    match /chunks/{doc} { allow read: if isViewer(); allow write: if isEditor(); }
+  }
+}
