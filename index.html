@@ -212,7 +212,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=4;
+const PAGE=100;const APP_V=5;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -229,7 +229,8 @@ const optErr=c=>'«'+c.label+'»: elige una de las opciones de la lista. Si falt
 const openPicker=i=>{try{if(i.showPicker)i.showPicker();}catch(e){}};
 /* Permisos por hoja: el admin edita todo; un editor solo sus propias hojas; «Asesores» y las hojas compartidas son de solo lectura para editores. */
 const COLLAB_IDS=['control','feedback_lote','feedback'];
-const isCollab=sh=>!!sh&&!sh.owner&&sh.kind!=='master'&&(sh.collab===undefined?COLLAB_IDS.includes(sh.id):!!sh.collab);
+const COLLAB_NAMES=['control','feedback','historial feedback'];
+const isCollab=sh=>!!sh&&!sh.owner&&sh.kind!=='master'&&(sh.collab===undefined?(COLLAB_IDS.includes(sh.id)||COLLAB_NAMES.includes(nrm(sh.name))):!!sh.collab);
 const canS=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&!!sh.owner&&sh.owner===S.uid));
 /* canW: puede agregar filas. canRow: puede modificar esa fila. En hojas colaborativas (Control, Feedback) el editor agrega y solo modifica lo que subió él. */
 const canW=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback))));
@@ -382,7 +383,7 @@ function applyRemote(){
 function subscribe(){
   const db=S.db;let loaded=0;
   const timer=setTimeout(()=>{if(!S.cfgLoaded){setStatus('err','No se pudo conectar todavía.');render();}},10000);
-  const err=e=>{setStatus('err',(e&&e.message)||'Error de conexión');};
+  const err=e=>{const m=(e&&e.code==='invalid_argument')?'Sin permiso de lectura: publica en Firebase las reglas nuevas (archivo firestore.rules) y recarga con Ctrl+F5.':((e&&e.message)||'Error de conexión');setStatus('err',m);if(e&&e.code==='invalid_argument')toast(m,'err');};
   db.doc('config/main').onSnapshot(s=>{
     if(!S.cfgSaving)S.config=s.exists?s.data():null;
     S.cfgLoaded=true;S.cr++;clearTimeout(timer);S.shellKey='';ensureTab();applyRemote();ensureStd();ensureCollab();refresh();setStatus('ok');},err);
@@ -406,7 +407,7 @@ function setTab(t){S.tab=t;S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.page=1;S.
   try{localStorage.setItem('ba_tab',t);}catch(e){}render();}
 function renderTabs(){
   const box=$('#tabs');box.replaceChildren();
-  const rank=sh=>sh.kind==='master'?0:(sh.id==='control'&&!sh.owner)?1:(sh.batchOf&&!sh.owner)?2:(sh.feedback&&!sh.owner)?3:5;
+  const rank=sh=>sh.kind==='master'?0:((sh.id==='control'||nrm(sh.name)==='control')&&!sh.owner)?1:(sh.batchOf&&!sh.owner)?2:(sh.feedback&&!sh.owner)?3:5;
   const items=sheets().map((sh,i)=>({sh,i,k:rank(sh)}));items.push({conteo:true,i:-1,k:4});
   items.sort((a,b)=>a.k-b.k||a.i-b.i);
   for(const it of items){
@@ -897,7 +898,7 @@ async function deleteSheet(sh){
 /* Control, Feedback e Historial Feedback son colaborativas: los editores agregan filas y solo modifican las suyas. */
 function ensureCollab(){
   if(!S.isAdmin||S.mem||!S.config||S.collabDone)return;S.collabDone=true;let ch=false;
-  for(const sh of S.config.sheets)if(['control','feedback_lote','feedback'].includes(sh.id)&&sh.collab===undefined){sh.collab=true;ch=true;}
+  for(const sh of S.config.sheets)if(sh.collab===undefined&&isCollab(sh)){sh.collab=true;ch=true;}
   if(ch)saveConfig();}
 function ensureStd(){
   if(!S.isAdmin||S.mem||!S.config||S.stdDone)return;S.stdDone=true;
@@ -1258,7 +1259,7 @@ async function boot(){
     S.isAdmin=S.auth?S.auth.role==='admin':S.canStruct;S.role=S.isAdmin?'admin':(S.canWrite?'editor':'lector');S.canCreate=S.role!=='lector';}
   setupAccountUI();
   {const w=$('#who');if(w)w.textContent=(w.textContent?w.textContent+' · ':'')+'v'+APP_V;}
-  if(S.db&&!(window.SHIM_VERSION>=APP_V))$('#banner').replaceChildren(h('div',{class:'banner'},'⚠ Falta actualizar el archivo claude-shim.js en GitHub (versión nueva). Hasta entonces algunas hojas pueden verse vacías o no guardar.'));
+  if(S.db&&!(window.SHIM_VERSION>=4))$('#banner').replaceChildren(h('div',{class:'banner'},'⚠ Falta actualizar el archivo claude-shim.js en GitHub (versión nueva). Hasta entonces algunas hojas pueden verse vacías o no guardar.'));
   if(!S.db){S.mem=true;S.config=defaultConfig();S.cfgLoaded=true;S.data.dotacion=[];
     $('#banner').replaceChildren(h('div',{class:'banner'},'No hay conexión con la base de datos (¿iniciaste sesión?). Puedes probar la página, pero los cambios no se guardan.'));
     ensureTab();render();return;}
