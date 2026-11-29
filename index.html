@@ -82,6 +82,7 @@ tbody tr.on td{background:var(--sel)}
 td.mono,td.id{font-family:var(--mono);font-size:12px}
 td.der{color:var(--muted)}
 td.ed{cursor:text}
+td.need{box-shadow:inset 0 0 0 2px var(--warn-bg)}
 .home{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;padding:4px 16px 18px}
 .home-card{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
 .home-card h3{margin:0;font-size:16px}.home-card p{margin:0;flex:1}.home-card .ic{font-size:26px;line-height:1}
@@ -221,7 +222,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=11;
+const PAGE=100;const APP_V=12;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -240,6 +241,10 @@ const openPicker=i=>{try{if(i.showPicker)i.showPicker();}catch(e){}};
 const COLLAB_IDS=['control','feedback_lote','feedback'];
 const COLLAB_NAMES=['control','feedback','historial feedback'];
 const isCollab=sh=>!!sh&&!sh.owner&&sh.kind!=='master'&&(COLLAB_IDS.includes(sh.id)||COLLAB_NAMES.includes(nrm(sh.name))||!!sh.collab);
+/* Motivo 1 es obligatorio; el Motivo 2 solo se puede llenar cuando ya hay Motivo 1. */
+const motKeys=sh=>{const hs=sh.feedback?sh:(sh.batchOf?sheetById(sh.batchOf):null);return hs&&hs.feedback?{m1:hs.feedback.m1,m2:hs.feedback.m2}:null;};
+const m2Locked=(sh,r,c)=>{const k=motKeys(sh);return !!k&&c.key===k.m2&&String(r[k.m1]??'').trim()==='';};
+const fixMot=(sh,r)=>{const k=motKeys(sh);if(k){const a=String(r[k.m1]??'').trim(),b=String(r[k.m2]??'').trim();if(!a&&b){r[k.m1]=b;delete r[k.m2];}}return r;};
 const hideSheet=sh=>!!sh&&!S.isAdmin&&sh.kind!=='master'&&!sh.owner&&!isCollab(sh);
 const canS=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&!!sh.owner&&sh.owner===S.uid));
 /* canW: puede agregar filas. canRow: puede modificar esa fila. En hojas colaborativas (Control, Feedback) el editor agrega y solo modifica lo que subió él. */
@@ -582,7 +587,7 @@ function renderTable(){
       tr.append(h('td',null,p?h('span',{class:'pill ok',title:p.nombre||''},'✓'):h('span',{class:'pill warn',title:'No se encontró en Asesores. Revisa el DNI o usuario.'},has?'Sin enlace':'—')));}
     for(const c of cols){
       const v=cellValue(sh,r,c,p,fbi);
-      const bi=BM.get(c.key);const bOff=false;
+      const bi=BM.get(c.key);const bOff=m2Locked(sh,r,c)&&canRow(sh,r);const mk=motKeys(sh);const needM=!!(sh.batchOf&&mk&&c.key===mk.m1&&String(r[mk.m1]??'').trim()==='');
       const editable=canRow(sh,r)&&!c.derived&&!c.auto&&c.type!=='calc'&&!bOff;
       let content=v;
       if(c.auto==='rev'&&BL)content=h('div',{class:'row',style:'gap:8px;flex-wrap:nowrap'},BL.map((b,i)=>h('label',{style:'display:inline-flex;align-items:center;gap:3px;font-size:12px;width:auto',title:'Revisión '+b.label+(blkHasData(r,b)?' (ya tiene datos)':'')},
@@ -591,8 +596,9 @@ function renderTable(){
       if(c.auto==='al'&&v)content=h('span',{class:'pill '+(String(v).startsWith('CRÍT')?'bad':String(v).startsWith('REINC')?'warn':String(v).startsWith('DUPL')?'mute':'ok')},v);
       if(c.auto==='reg'&&v)content=h('span',{class:'pill '+(v==='OK'?'ok':'mute')},v);
       if(c.auto==='mes'&&v)content=fmtMes(v);
-      const td=h('td',{class:[c.derived?'der':'',editable?'ed':'',bOff?'dis':'',c.auto==='rev'?'revc':'',c.type==='long'?'long':'',((c.role&&c.role!=='name')||/^(SOT|ID|TICKET|DNI)/.test(strip(c.label)))?'mono':'',c.type==='number'||c.type==='calc'?'num':''].join(' '),title:c.type==='long'?String(v):(c.derived?'Se completa desde Asesores':'')},content);
+      const td=h('td',{class:[c.derived?'der':'',editable?'ed':'',bOff?'dis':'',needM?'need':'',c.auto==='rev'?'revc':'',c.type==='long'?'long':'',((c.role&&c.role!=='name')||/^(SOT|ID|TICKET|DNI)/.test(strip(c.label)))?'mono':'',c.type==='number'||c.type==='calc'?'num':''].join(' '),title:c.type==='long'?String(v):(c.derived?'Se completa desde Asesores':'')},content);
       if(editable)td.addEventListener('click',()=>startEdit(td,sh,r,c));
+      else if(bOff)td.addEventListener('click',()=>toast('Primero elige el Motivo 1; después podrás agregar el Motivo 2.','err'));
       else if(!c.derived&&!c.auto&&c.type!=='calc'&&canW(sh)&&!canRow(sh,r)){td.title='Fila subida por '+(upName(r)||'otra persona')+': solo ella o el administrador pueden modificarla.';td.addEventListener('click',()=>toast('🔒 Esta fila la subió '+(upName(r)||'otra persona')+'. Solo esa persona o el administrador pueden modificarla. Agrega tus propios asesores con «+ Agregar asesores».','err'));}
       tr.append(td);}
     tbody.append(tr);}
@@ -743,8 +749,8 @@ function openImport(sh){
         (p.adds.length>40||p.updates.length>40)?h('p',{class:'hint'},'Se muestran los primeros 40 de cada tipo.'):null);
       m.setActions([{label:'Atrás',onClick:()=>{st.stage=2;paint();}},{label:'Aplicar cambios',primary:true,disabled:!p.adds.length&&!p.updates.length,onClick:()=>{
         const rows=S.data[sh.id]||(S.data[sh.id]=[]);
-        for(const a of p.adds)rows.push(stamp(a.row));
-        let skN=0;for(const u of p.updates){if(!canRow(sh,u.row)){skN++;continue;}for(const c of u.changes){if(c.nv==='')delete u.row[c.key];else u.row[c.key]=c.nv;}stamp(u.row);}
+        for(const a of p.adds)rows.push(stamp(fixMot(sh,a.row)));
+        let skN=0;for(const u of p.updates){if(!canRow(sh,u.row)){skN++;continue;}for(const c of u.changes){if(c.nv==='')delete u.row[c.key];else u.row[c.key]=c.nv;}fixMot(sh,u.row);stamp(u.row);}
         persist(sh.id,true);S.page=Math.max(1,Math.ceil(rows.length/PAGE));m.close();refresh();
         toast('Listo: '+p.adds.length+' agregados, '+(p.updates.length-skN)+' actualizados.'+(skN?' ⚠ '+skN+' ya existían y los subió otra persona: no se modificaron.':''),skN?'err':undefined);}}]);
     }}
@@ -847,10 +853,12 @@ function openRowForm(sh){
     if(optList(c)){dl.append(dlFor(c,'dl_'+c.key));inp.addEventListener('focus',()=>openPicker(inp));}
     inputs[c.key]=inp;inp.addEventListener('input',upd);
     grid.append(h('div',{class:'field',style:c.type==='long'?'grid-column:1/-1':''},h('label',{for:'f_'+c.key},c.label),inp));}
+  {const k=motKeys(sh);if(k&&inputs[k.m1]&&inputs[k.m2]){const sync=()=>{const ok=inputs[k.m1].value.trim()!=='';inputs[k.m2].disabled=!ok;inputs[k.m2].placeholder=ok?'Escribe o elige…':'Primero elige el Motivo 1';if(!ok)inputs[k.m2].value='';};inputs[k.m1].addEventListener('input',sync);sync();}}
   const m=modal({title:sh.multi?'Nuevo registro en «'+sh.name+'»':'Nueva fila en «'+(master?'Asesores':sh.name)+'»',body:[dl,dl2,dl3,!master&&sh.link?pbox:null,grid],actions:[]});
   const save=()=>{const row={_id:uid()};
     for(const c of fields){const v=normByType(inputs[c.key].value,c);if(v!==''&&optList(c)&&!canonOpt(c,v)){toast(optErr(c),'err');return;}if(v!=='')row[c.key]=v;}
     if(Object.keys(row).length<=1){toast('Completa al menos un dato.','err');return;}
+    {const k=motKeys(sh);if(k&&!row[k.m1]&&row[k.m2]){toast('Primero elige el Motivo 1.','err');return;}if(k&&sh.batchOf&&!row[k.m1]){toast('Falta el Motivo 1: sin motivo no se podrá pasar al historial.','err');}}
     if(!sh.multi){const k=rowKey(sh,row);{const dupR=k?(S.data[sh.id]||[]).find(r=>rowKey(sh,r)===k):null;if(dupR){toast('⚠ Documento repetido: ese asesor ya está en la hoja'+(upName(dupR)?' (subido por '+upName(dupR)+')':'')+'.','err');return;}}}
     if(sh.link&&!master){const p=resolveIdent({doc:roles.doc?row[roles.doc]:'',user:roles.user?row[roles.user]:'',name:roles.name?row[roles.name]:''});
       if(p){if(roles.doc&&!row[roles.doc]&&p.documento)row[roles.doc]=String(p.documento);if(roles.user&&!row[roles.user]&&p.usuario)row[roles.user]=p.usuario;}}
@@ -865,12 +873,16 @@ function openPass(sh,only){
   if(only&&only.length)rows=rows.filter(r=>only.includes(r._id));
   const own=S.isAdmin?rows:rows.filter(r=>r._o===S.uid);const skipped=rows.length-own.length;
   if(!own.length){toast(skipped?'Solo puedes pasar al historial lo que tú subiste.':'No hay filas para pasar.','err');return;}
-  const fresh=own.filter(r=>!(info.get(r._id)||{}).dup);
-  const dups=own.length-fresh.length,unl=fresh.filter(r=>!resolveRow(sh,r)).length;
+  const m1k=(motKeys(hist)||{}).m1;
+  const noMot=m1k?own.filter(r=>String(r[m1k]??'').trim()===''):[];const ready=own.filter(r=>!noMot.includes(r));
+  if(!ready.length){toast('Ninguna de las filas tiene Motivo 1. Elige el motivo y vuelve a intentarlo.','err');return;}
+  const fresh=ready.filter(r=>!(info.get(r._id)||{}).dup);
+  const dups=ready.length-fresh.length,unl=fresh.filter(r=>!resolveRow(sh,r)).length;
   const rein=fresh.filter(r=>/^(REINC|CRÍT)/.test((info.get(r._id)||{}).al||'')).length;
   const clr=h('input',{type:'checkbox',id:'passClr',checked:true});
   const m=modal({title:'Pasar al historial',sub:'Las filas nuevas se agregan al final de «'+hist.name+'».',body:[
     h('div',{class:'kpis'},[['Se pasan',fresh.length],['Ya estaban (se omiten)',dups],['Reincidentes o críticos',rein],['Sin enlace',unl]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))),
+    noMot.length?h('div',{class:'banner'},'⚠ '+noMot.length+' fila(s) no tienen Motivo 1 y NO se pasan. Elige el motivo y vuelve a intentarlo.'):null,
     skipped?h('div',{class:'banner'},skipped+' fila(s) las subió otra persona y no se pasan: cada quien pasa solo lo suyo.'):null,
     h('label',{class:'opt'},clr,'Quitar del Feedback las filas pasadas'),
     unl?h('div',{class:'banner'},unl+' fila(s) tienen un usuario que no está en Asesores; se pasan igual y quedan marcadas «Sin enlace».'):null],actions:[]});
@@ -878,7 +890,7 @@ function openPass(sh,only){
     const hr=S.data[hist.id]||(S.data[hist.id]=[]);
     for(const r of fresh)hr.push(stamp({...r,_id:uid()}));
     if(fresh.length)persist(hist.id,true);
-    if(clr.checked){const gone=new Set(own.map(r=>r._id));S.data[sh.id]=(S.data[sh.id]||[]).filter(r=>!gone.has(r._id));S.sel=new Set();persist(sh.id,true);}
+    if(clr.checked){const gone=new Set(ready.map(r=>r._id));S.data[sh.id]=(S.data[sh.id]||[]).filter(r=>!gone.has(r._id));S.sel=new Set();persist(sh.id,true);}
     m.close();refresh();toast('Se pasaron '+fresh.length+' registros al historial'+(dups?' ('+dups+' ya estaban)':'')+'.');}}]);}
 
 /* ---- Devolver gestiones del historial a Feedback (solo administrador) ---- */
@@ -910,8 +922,8 @@ function openBulk(sh){
     if(nv===''&&!empty.checked){toast('Escribe un valor o marca «Dejar vacío».','err');return;}
     if(nv!==''&&optList(c)&&!canonOpt(c,nv)){toast(optErr(c),'err');return;}
     if(target.length>20&&!(await confirmBox('Vas a cambiar «'+c.label+'» en '+target.length+' filas. ¿Continuar?','Aplicar')))return;
-    const set=new Set(target);let n=0;for(const r of S.data[sh.id]||[]){if(set.has(r._id)){if(nv==='')delete r[c.key];else r[c.key]=nv;stamp(r);n++;}}
-    persist(sh.id,true);m.close();refresh();toast('Se actualizaron '+n+' filas.');}}]);}
+    const set=new Set(target);let n=0,sk=0;for(const r of S.data[sh.id]||[]){if(set.has(r._id)){if(m2Locked(sh,r,c)&&nv!==''){sk++;continue;}if(nv==='')delete r[c.key];else r[c.key]=nv;stamp(r);n++;}}
+    persist(sh.id,true);m.close();refresh();toast('Se actualizaron '+n+' filas.'+(sk?' '+sk+' no se cambiaron porque no tienen Motivo 1.':''));}}]);}
 
 /* ---- Inicio (editores) y ayuda ---- */
 function goSheet(sh){if(!sh)return false;setTab(sh.id);return true;}
