@@ -193,6 +193,7 @@ function normByType(v,col){
   if(v instanceof Date)return isoLocal(v);
   if(typeof v==='number')return col.type==='number'?v:String(v);
   const s=String(v).replace(/ /g,' ').trim();
+  if(col.list&&s){const k=canonOpt(col,s);if(k)return k;}
   if(col.type==='number'&&s!==''){const n=Number(s.replace(',','.')); return isNaN(n)?s:n;}
   return s;}
 const SYN={
@@ -213,7 +214,17 @@ const PAGE=100;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
-const sheets=()=>{const a=cfg().sheets.slice();for(const k of Object.keys(S.ucfg))for(const x of (S.ucfg[k].sheets||[])){x.owner=k;a.push(x);}return a;};
+const sheets=()=>{const a=cfg().sheets.slice();for(const k of Object.keys(S.ucfg))for(const x of (S.ucfg[k].sheets||[])){x.owner=k;a.push(x);}
+  for(const x of a){const hs=x.feedback?x:x.batchOf?a.find(y=>y.id===x.batchOf):null;if(!hs||!hs.feedback)continue;const ks=[hs.feedback.m1,hs.feedback.m2];for(const c of x.columns)if(ks.includes(c.key)&&!c.list)c.list='motivos';}
+  return a;};
+const DEFAULT_MOTIVOS=['SPEECH','SIN VERIFICACIÓN EN SGA','REGISTRO INCORRECTO EN SGA','VARIOS','SIN PLANTILLA EN TOA','TRANSACCIÓN SIN AUTORIZACIÓN DEL CLIENTE','VALIDACIÓN DE TITULARIDAD','REPROGRAMACIÓN A FRANJA INCORRECTA','RECHAZO INCORRECTO ODN','SIN DESCARTES DE ESTADO POR SERVICIO','SIN VERIFICACIÓN INCÓGNITO','SIN VERIFICACIÓN ACS','SIN REGISTRO EN SGA','CANTIDAD DE LLAMADAS','DOMINIO DE LLAMADA','REVISIÓN ODN'];
+/* Columnas con lista cerrada de opciones (Motivo y Motivo 2 del Feedback). El administrador edita la lista. */
+const optList=c=>c&&c.list==='motivos'?((S.config&&Array.isArray(S.config.motivos)&&S.config.motivos.length)?S.config.motivos:DEFAULT_MOTIVOS):null;
+const nrm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+const canonOpt=(c,v)=>{const o=optList(c);if(!o)return v;const t=nrm(v);return o.find(x=>nrm(x)===t)||null;};
+const dlFor=(c,id)=>{const o=optList(c);return o?h('datalist',{id},o.map(x=>h('option',{value:x}))):null;};
+const optErr=c=>'«'+c.label+'»: elige una de las opciones de la lista. Si falta una, pídele al administrador que la agregue.';
+const openPicker=i=>{try{if(i.showPicker)i.showPicker();}catch(e){}};
 /* Permisos por hoja: el admin edita todo; un editor solo sus propias hojas; «Asesores» y las hojas compartidas son de solo lectura para editores. */
 const canW=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&!!sh.owner&&sh.owner===S.uid));
 const ownerLabel=sh=>sh.owner?(sh.ownerName||'Editor'):'Compartida';
@@ -256,7 +267,10 @@ const AUTO_FB=[{key:'_mes',label:'MES',auto:'mes'},{key:'_reg',label:'REGISTRO',
 const AUTO_MOD={key:'_mod',label:'MODIFICADO',auto:'mod'};
 const colsFor=sh=>{const c=(sh.feedback||sh.batchOf)?sh.columns.concat(AUTO_FB):sh.columns;return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
 const fmtStamp=t=>{if(!t)return '';const d=new Date(t);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
-const stamp=r=>{if(S.me){r._by=S.me;r._at=new Date().toISOString();}return r;};
+const stamp=r=>{if(S.me){const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;}r._by=S.me;r._at=t;}return r;};
+const qualOf=r=>r._cby||r._by||'';
+const qualTxt=rows=>{const m=new Map();let none=0;for(const r of rows){const q=qualOf(r);if(q)m.set(q,(m.get(q)||0)+1);else none++;}
+  const a=[...m.entries()].sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0],'es')).map(([q,n])=>q+' ('+n+')');if(none)a.push('Sin registro ('+none+')');return a.join(' · ');};
 let _fb={};
 function feedbackInfo(sh){
   const k=_fb[sh.id]; if(k&&k.v===S.ver)return k.m;
@@ -405,6 +419,7 @@ function buildShell(sh){
   if(W&&sh.batchOf)acts.append(h('button',{class:'btn primary',onclick:()=>openPass(sh)},'Pasar al historial →'));
   if(master&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openDotSync},'Actualizar dotación desde archivo'));
   if(W)acts.append(h('button',{class:'btn',onclick:()=>openColumns(sh)},'Columnas'));
+  if(S.isAdmin&&sh.columns.some(c=>c.list))acts.append(h('button',{class:'btn',onclick:openMotivos},'Opciones de motivo'));
   if(W&&!master)acts.append(h('button',{class:'btn danger',onclick:()=>deleteSheet(sh)},'Eliminar hoja'));
   if(S.downloads)acts.append(h('button',{class:'btn',onclick:()=>exportSheets([sh])},'Descargar Excel'));
   ui.selbar=h('div',{class:'sel'});
@@ -510,13 +525,15 @@ function updateSel(sh,recs){
 function startEdit(td,sh,row,col){
   if(S.editing)return;S.editing=true;
   const old=row[col.key]??'';
-  const inp=col.type==='long'?h('textarea',{rows:4}):h('input',{type:col.type==='date'?'date':'text'});
+  const inp=col.type==='long'?h('textarea',{rows:4}):h('input',{type:col.type==='date'?'date':'text',list:optList(col)?'dlEdit':null,autocomplete:'off',placeholder:optList(col)?'Escribe o elige…':''});
+  const dle=dlFor(col,'dlEdit');
   inp.value=col.type==='date'?String(old):String(old);
-  td.replaceChildren(inp);inp.focus();if(inp.select&&col.type!=='long')inp.select();
+  td.replaceChildren(...[inp,dle].filter(Boolean));inp.focus();if(inp.select&&col.type!=='long')inp.select();if(dle){inp.value='';openPicker(inp);}
   let fin=false;
   const done=commit=>{
     if(fin)return;fin=true;S.editing=false;
-    if(commit){const nv=normByType(inp.value,col);if(String(nv)!==String(old)){if(nv==='')delete row[col.key];else row[col.key]=nv;stamp(row);persist(sh.id);}}
+    if(commit&&optList(col)&&inp.value.trim()===''&&String(old)!=='')commit=false;
+    if(commit){const nv=normByType(inp.value,col);if(nv!==''&&optList(col)&&!canonOpt(col,nv)){toast(optErr(col),'err');S.pending=false;renderTable();renderTabs();return;}if(String(nv)!==String(old)){if(nv==='')delete row[col.key];else row[col.key]=nv;stamp(row);persist(sh.id);}}
     S.pending=false;renderTable();renderTabs();};
   inp.addEventListener('blur',()=>done(true));
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!(col.type==='long'&&e.shiftKey)){e.preventDefault();done(true);}else if(e.key==='Escape'){e.preventDefault();done(false);}});}
@@ -727,12 +744,13 @@ function openRowForm(sh){
     pbox.className='persona '+(p?'ok':'no');pbox.textContent=p?'✓ '+(p.nombre||'')+' · '+(p.coordinador||'sin coordinador')+' · '+(p.piso||'')+' · '+(p.region||''):'⚠ No está en Asesores. Se guardará igual, marcado «Sin enlace».';};
   const grid=h('div',{class:'grid2'});
   for(const c of fields){
-    const inp=c.type==='long'?h('textarea',{rows:3,id:'f_'+c.key}):h('input',{type:c.type==='date'?'date':'text',id:'f_'+c.key,list:c.role==='user'?'dlUsers':c.role==='doc'?'dlDocs':null,autocomplete:'off'});
+    const inp=c.type==='long'?h('textarea',{rows:3,id:'f_'+c.key}):h('input',{type:c.type==='date'?'date':'text',id:'f_'+c.key,list:optList(c)?'dl_'+c.key:c.role==='user'?'dlUsers':c.role==='doc'?'dlDocs':null,autocomplete:'off',placeholder:optList(c)?'Escribe o elige…':''});
+    if(optList(c)){dl.append(dlFor(c,'dl_'+c.key));inp.addEventListener('focus',()=>openPicker(inp));}
     inputs[c.key]=inp;inp.addEventListener('input',upd);
     grid.append(h('div',{class:'field',style:c.type==='long'?'grid-column:1/-1':''},h('label',{for:'f_'+c.key},c.label),inp));}
   const m=modal({title:sh.multi?'Nuevo registro en «'+sh.name+'»':'Nueva fila en «'+(master?'Asesores':sh.name)+'»',body:[dl,dl2,dl3,!master&&sh.link?pbox:null,grid],actions:[]});
   const save=()=>{const row={_id:uid()};
-    for(const c of fields){const v=normByType(inputs[c.key].value,c);if(v!=='')row[c.key]=v;}
+    for(const c of fields){const v=normByType(inputs[c.key].value,c);if(v!==''&&optList(c)&&!canonOpt(c,v)){toast(optErr(c),'err');return;}if(v!=='')row[c.key]=v;}
     if(Object.keys(row).length<=1){toast('Completa al menos un dato.','err');return;}
     if(!sh.multi){const k=rowKey(sh,row);if(k&&(S.data[sh.id]||[]).some(r=>rowKey(sh,r)===k)){toast('Ese asesor ya está en la hoja. Edítalo directamente en la tabla.','err');return;}}
     if(sh.link&&!master){const p=resolveIdent({doc:roles.doc?row[roles.doc]:'',user:roles.user?row[roles.user]:'',name:roles.name?row[roles.name]:''});
@@ -769,7 +787,7 @@ function openBulk(sh){
   const cs=h('select',{id:'bkCol'},cols.map(c=>h('option',{value:c.key},c.label)));
   const holder=h('div',{class:'field'});const empty=h('input',{type:'checkbox',id:'bkEmpty'});
   let inp;
-  const mk=()=>{const c=cols.find(c=>c.key===cs.value);inp=c.type==='long'?h('textarea',{rows:3,id:'bkVal'}):h('input',{type:c.type==='date'?'date':'text',id:'bkVal'});holder.replaceChildren(h('label',{for:'bkVal'},'Nuevo valor'),inp);};
+  const mk=()=>{const c=cols.find(c=>c.key===cs.value);inp=c.type==='long'?h('textarea',{rows:3,id:'bkVal'}):h('input',{type:c.type==='date'?'date':'text',id:'bkVal',list:optList(c)?'dlBk':null,autocomplete:'off'});holder.replaceChildren(h('label',{for:'bkVal'},'Nuevo valor'),inp,dlFor(c,'dlBk'));};
   cs.addEventListener('change',mk);mk();
   const m=modal({title:'Edición masiva',sub:target.length+' fila(s) '+(sel.length?'seleccionadas':'según la búsqueda y filtros actuales')+'.',body:[
     h('div',{class:'field'},h('label',{for:'bkCol'},'Columna a cambiar'),cs),holder,
@@ -778,9 +796,21 @@ function openBulk(sh){
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Aplicar a '+target.length+' filas',primary:true,disabled:!cols.length||!target.length,onClick:async()=>{
     const c=cols.find(c=>c.key===cs.value);const nv=empty.checked?'':normByType(inp.value,c);
     if(nv===''&&!empty.checked){toast('Escribe un valor o marca «Dejar vacío».','err');return;}
+    if(nv!==''&&optList(c)&&!canonOpt(c,nv)){toast(optErr(c),'err');return;}
     if(target.length>20&&!(await confirmBox('Vas a cambiar «'+c.label+'» en '+target.length+' filas. ¿Continuar?','Aplicar')))return;
     const set=new Set(target);let n=0;for(const r of S.data[sh.id]||[]){if(set.has(r._id)){if(nv==='')delete r[c.key];else r[c.key]=nv;stamp(r);n++;}}
     persist(sh.id,true);m.close();refresh();toast('Se actualizaron '+n+' filas.');}}]);}
+
+/* ---- Opciones de motivo (solo administrador) ---- */
+function openMotivos(){
+  const cur=optList({list:'motivos'});
+  const ta=h('textarea',{rows:14,id:'mvTa','aria-label':'Opciones de motivo',style:'width:100%;box-sizing:border-box'});ta.value=cur.join('\n');
+  const m=modal({title:'Opciones de motivo',sub:'Una opción por línea. Estas son las únicas que se podrán elegir en Motivo y Motivo 2 de Feedback e Historial Feedback.',body:[ta,
+    h('p',{class:'hint'},'Si cambias el nombre de una opción, los registros ya guardados conservan el texto anterior. Para corregirlos usa la edición masiva.')],actions:[]});
+  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Restablecer lista inicial',onClick:()=>{ta.value=DEFAULT_MOTIVOS.join('\n');}},{label:'Guardar',primary:true,onClick:async()=>{
+    const seen=new Set(),list=[];for(const l of ta.value.split(/\n/)){const t=l.replace(/\s+/g,' ').trim();if(!t||seen.has(nrm(t)))continue;seen.add(nrm(t));list.push(t);}
+    if(!list.length){toast('Escribe al menos una opción.','err');return;}
+    ensureCfg().motivos=list;m.close();await saveConfig();toast('Opciones guardadas ('+list.length+').');}}]);}
 
 /* ---- Eliminar hoja ---- */
 const STD_SHEETS=[{"id": "feedback", "name": "Historial Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "feedback": {"sot": "sot", "user": "usuario", "date": "fecha", "m1": "motivo", "m2": "motivo2"}, "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}, {"id": "feedback_lote", "name": "Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "batchOf": "feedback", "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}];
@@ -1006,27 +1036,35 @@ function renderConteo(){
   const kp=[['Evaluaciones con error',d.eval_],['Asesores con error',all.length],['Reincidentes (2 veces)',all.filter(e=>e.mx===2).length],['Críticos (3 o más)',all.filter(e=>e.mx>=3).length],['Fuera de la lista',all.filter(e=>!e.inBase).length]];
   const sel=h('select',{id:'cMes','aria-label':'Mes',onchange:e=>{S.month=e.target.value;render();}},d.months.map(m=>h('option',{value:m,selected:m===S.month},fmtMes(m))));
   const sc=h('select',{id:'cCo','aria-label':'Coordinador',onchange:e=>{S.cCoord=e.target.value;render();}},h('option',{value:''},'Todos los coordinadores'),coords.map(c=>h('option',{value:c,selected:c===S.cCoord},c)));
-  const thead=h('thead',null,h('tr',null,['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado'].map(x=>h('th',{class:'nosort'},x)),mot.map(x=>h('th',{class:'nosort',title:x.l},x.l))));
+  const thead=h('thead',null,h('tr',null,['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado','Calificado por'].map(x=>h('th',{class:'nosort'},x)),mot.map(x=>h('th',{class:'nosort',title:x.l},x.l))));
   const rows=list.map(e=>{const est=e.total===0?'':e.mx>=3?['CRÍTICO','bad']:e.mx===2?['REINCIDENTE','warn']:['1 error','ok'];
     return h('tr',{style:'cursor:pointer',onclick:()=>openDetalle(e,d)},
       h('td',null,e.name||'(sin nombre)',!e.inBase?h('span',{class:'pill mute',style:'margin-left:6px',title:'No está en Control ni en Evaluación Progra'},'fuera de lista'):null,!e.linked?h('span',{class:'pill warn',style:'margin-left:6px'},'sin enlace'):null),
-      h('td',{class:'mono'},e.usuario||''),h('td',null,e.coord||''),h('td',{class:'num'},e.total||''),h('td',{class:'num'},e.mx||''),h('td',null,est?h('span',{class:'pill '+est[1]},est[0]):''),
+      h('td',{class:'mono'},e.usuario||''),h('td',null,e.coord||''),h('td',{class:'num'},e.total||''),h('td',{class:'num'},e.mx||''),h('td',null,est?h('span',{class:'pill '+est[1]},est[0]):''),h('td',{class:'wrap',style:'min-width:150px'},qualTxt(e.rows)),
       mot.map(x=>{const n=e.counts[x.k]||0;return h('td',{class:'c'+Math.min(n,3)},n||'·');}));});
-  const tfoot=h('tr',null,h('td',{colspan:3,style:'font-weight:600'},'Total del mes'),h('td',{class:'num'},d.eval_),h('td'),h('td'),mot.map(x=>h('td',{class:'num',style:'font-weight:600'},x.n)));
+  const tfoot=h('tr',null,h('td',{colspan:3,style:'font-weight:600'},'Total del mes'),h('td',{class:'num'},d.eval_),h('td'),h('td'),h('td'),mot.map(x=>h('td',{class:'num',style:'font-weight:600'},x.n)));
   main.replaceChildren(h('div',{class:'panel'},
     h('div',{class:'pad'},h('div',{class:'head'},h('div',null,h('h2',null,'Conteo mensual de errores por asesor y motivo'),
       h('p',{class:'hint'},'Sale del historial de feedback. Cuenta solo lo que ya está en el historial. La lista de asesores es la de las hojas marcadas para el conteo (Control y Evaluación Progra). Amarillo: 2 veces el mismo motivo en el mes. Rojo: 3 o más.')),
       S.downloads?h('button',{class:'btn',onclick:()=>exportConteo(d,mot)},'Descargar Excel'):null),
       h('div',{class:'bar',style:'margin:12px 0'},scopeOpts().size>1?h('select',{id:'cSc','aria-label':'Hojas',onchange:e=>{S.cScope=e.target.value;S.month='';render();}},[...scopeOpts().entries()].map(([k,l])=>h('option',{value:k,selected:k===S.cScope},k===''?'Hojas compartidas':'Hojas de '+l))):null,sel,sc,h('label',{class:'row'},h('input',{type:'checkbox',id:'cAll',checked:S.showAll,onchange:e=>{S.showAll=e.target.checked;render();}}),'Mostrar también asesores sin errores')),
       h('div',{class:'kpis'},kp.map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l))))),
-    list.length?h('div',{class:'tbl'},h('table',null,thead,h('tbody',null,rows,tfoot))):h('div',{class:'empty'},h('h3',null,'Sin errores en este mes'),h('p',null,'No hay registros de feedback para el mes y filtros elegidos.'))));}
+    list.length?h('div',{class:'tbl'},h('table',null,thead,h('tbody',null,rows,tfoot))):h('div',{class:'empty'},h('h3',null,'Sin errores en este mes'),h('p',null,'No hay registros de feedback para el mes y filtros elegidos.')),
+    qualPanel(d)));}
+function qualPanel(d){
+  const m=new Map();for(const e of d.list)for(const r of e.rows){const q=qualOf(r)||'Sin registro';const o=m.get(q)||{n:0,as:new Set()};o.n++;o.as.add(e.usuario||e.name);m.set(q,o);}
+  if(!m.size)return null;
+  const rows=[...m.entries()].sort((a,b)=>b[1].n-a[1].n).map(([q,o])=>h('tr',null,h('td',null,q),h('td',{class:'num'},o.n),h('td',{class:'num'},o.as.size)));
+  return h('div',{class:'pad'},h('h3',{style:'margin:0 0 6px'},'Quién calificó en el mes'),
+    h('p',{class:'hint'},'Usuario que registró cada evaluación con error. Los registros antiguos, cargados antes de activar el inicio de sesión, aparecen como «Sin registro».'),
+    h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Calificador','Evaluaciones con error','Asesores distintos'].map(x=>h('th',null,x)))),h('tbody',null,rows))));}
 function openDetalle(e,d){
   const fb=d.fb,c=fb.feedback,info=feedbackInfo(fb);
   const key=rowKey(fb,e.rows[0]||{})||null;
   const all=(S.data[fb.id]||[]).filter(r=>{const p=resolveRow(fb,r);const k=rowKey(fb,r,p);const kk=e.p?personaKey(e.p):null;return kk?k===kk:(e.rows.includes(r));}).sort((a,b)=>String(b[c.date]).localeCompare(String(a[c.date])));
   modal({title:e.name||e.usuario||'Asesor',sub:[e.usuario,e.coord].filter(Boolean).join(' · ')+' — historial de feedback',wide:true,
-    body:h('div',{class:'scroll',style:'max-height:60vh'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Fecha','SOT','Motivo','Motivo 2','Alerta','Observación'].map(x=>h('th',null,x)))),
-      h('tbody',null,all.map(r=>{const i=info.get(r._id)||{};return h('tr',null,h('td',null,fmtDate(String(r[c.date]||''))),h('td',{class:'mono'},r[c.sot]||''),h('td',null,r[c.m1]||''),h('td',null,r[c.m2]||''),h('td',null,i.al?h('span',{class:'pill '+(i.al.startsWith('CRÍT')?'bad':i.al.startsWith('REINC')?'warn':i.al.startsWith('DUPL')?'mute':'ok')},i.al):''),h('td',{class:'wrap'},r.obs||r[Object.keys(r).find(k=>fb.columns.find(cc=>cc.key===k&&cc.type==='long'))]||''));})))) });}
+    body:h('div',{class:'scroll',style:'max-height:60vh'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Fecha','SOT','Motivo','Motivo 2','Alerta','Calificó','Registrado','Observación'].map(x=>h('th',null,x)))),
+      h('tbody',null,all.map(r=>{const i=info.get(r._id)||{};return h('tr',null,h('td',null,fmtDate(String(r[c.date]||''))),h('td',{class:'mono'},r[c.sot]||''),h('td',null,r[c.m1]||''),h('td',null,r[c.m2]||''),h('td',null,i.al?h('span',{class:'pill '+(i.al.startsWith('CRÍT')?'bad':i.al.startsWith('REINC')?'warn':i.al.startsWith('DUPL')?'mute':'ok')},i.al):''),h('td',null,qualOf(r)||'Sin registro'),h('td',null,fmtStamp(r._cat||r._at)),h('td',{class:'wrap'},r.obs||r[Object.keys(r).find(k=>fb.columns.find(cc=>cc.key===k&&cc.type==='long'))]||''));})))) });}
 
 /* ============ Exportar a Excel ============ */
 function aoaFor(sh){
@@ -1050,8 +1088,8 @@ function exportSheets(list){
     XLSX.utils.book_append_sheet(wb,ws,sheetName(sh.kind==='master'?'Asesores':sh.name,used));}
   saveXlsx(wb,list.length===1?(list[0].kind==='master'?'Asesores':list[0].name)+'.xlsx':'Base de Asesores.xlsx');}
 function exportConteo(d,mot){
-  const head=['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado',...mot.map(x=>x.l)];
-  const body=d.list.filter(e=>e.total>0).sort((a,b)=>b.mx-a.mx||b.total-a.total).map(e=>[e.name,e.usuario,e.coord,e.total,e.mx,e.mx>=3?'CRÍTICO':e.mx===2?'REINCIDENTE':'1 error',...mot.map(x=>e.counts[x.k]||'')]);
+  const head=['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado','Calificado por',...mot.map(x=>x.l)];
+  const body=d.list.filter(e=>e.total>0).sort((a,b)=>b.mx-a.mx||b.total-a.total).map(e=>[e.name,e.usuario,e.coord,e.total,e.mx,e.mx>=3?'CRÍTICO':e.mx===2?'REINCIDENTE':'1 error',qualTxt(e.rows),...mot.map(x=>e.counts[x.k]||'')]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...body]),'Conteo');
   saveXlsx(wb,'Conteo mensual '+S.month+'.xlsx');}
 $('#btnAll').addEventListener('click',()=>exportSheets(sheets()));
