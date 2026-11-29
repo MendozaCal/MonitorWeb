@@ -215,7 +215,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=7;
+const PAGE=100;const APP_V=8;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -233,7 +233,7 @@ const openPicker=i=>{try{if(i.showPicker)i.showPicker();}catch(e){}};
 /* Permisos por hoja: el admin edita todo; un editor solo sus propias hojas; «Asesores» y las hojas compartidas son de solo lectura para editores. */
 const COLLAB_IDS=['control','feedback_lote','feedback'];
 const COLLAB_NAMES=['control','feedback','historial feedback'];
-const isCollab=sh=>!!sh&&!sh.owner&&sh.kind!=='master'&&(sh.collab===undefined?(COLLAB_IDS.includes(sh.id)||COLLAB_NAMES.includes(nrm(sh.name))):!!sh.collab);
+const isCollab=sh=>!!sh&&!sh.owner&&sh.kind!=='master'&&(COLLAB_IDS.includes(sh.id)||COLLAB_NAMES.includes(nrm(sh.name))||!!sh.collab);
 const canS=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&!!sh.owner&&sh.owner===S.uid));
 /* canW: puede agregar filas. canRow: puede modificar esa fila. En hojas colaborativas (Control, Feedback) el editor agrega y solo modifica lo que subió él. */
 const canW=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback))));
@@ -940,7 +940,7 @@ function openColumns(sh){
   const list=h('div',{class:'field'});
   const nameInp=h('input',{type:'text',id:'shName',value:work.name});
   const countChk=h('input',{type:'checkbox',id:'shCount',checked:!!work.countBase,onchange:e=>{work.countBase=e.target.checked;}});
-  const collabChk=h('input',{type:'checkbox',id:'shCollab',checked:!!work.collab,onchange:e=>{work.collab=e.target.checked;}});
+  const collabChk=h('input',{type:'checkbox',id:'shCollab',checked:isCollab(sh),disabled:COLLAB_IDS.includes(sh.id)||COLLAB_NAMES.includes(nrm(sh.name)),onchange:e=>{work.collab=e.target.checked;}});
   const paint=()=>{list.replaceChildren(h('span',{class:'lab'},'Columnas (en el orden en que se ven)'),
     ...work.columns.map((c,i)=>{
       const locked=master&&c.role;
