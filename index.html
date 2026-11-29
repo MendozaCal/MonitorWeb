@@ -212,7 +212,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;
+const PAGE=100;const APP_V=4;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -442,6 +442,13 @@ function buildShell(sh){
   if(hasC){ui.fc=h('select',{id:'fc','aria-label':'Filtrar por coordinador',onchange:e=>{S.fCoord=e.target.value;S.page=1;renderTable();}},h('option',{value:''},'Todos los coordinadores'),opts('coordinador').map(v=>h('option',{value:v,selected:S.fCoord===v},v)));bar.append(ui.fc);}
   if(hasP){ui.fp=h('select',{id:'fp','aria-label':'Filtrar por piso',onchange:e=>{S.fPiso=e.target.value;S.page=1;renderTable();}},h('option',{value:''},'Todos los pisos'),opts('piso').map(v=>h('option',{value:v,selected:S.fPiso===v},v)));bar.append(ui.fp);}
   if(sh.link&&!master)bar.append(h('label',{class:'row'},h('input',{type:'checkbox',id:'unl',checked:S.unl,onchange:e=>{S.unl=e.target.checked;S.page=1;renderTable();}}),'Solo sin enlace'));
+  const BL=blocksOf(sh);
+  if(BL){const on=blkOn(sh);
+    bar.append(h('span',{class:'lab',title:'Solo cambia lo que ves tú. Los datos no se borran.',style:'margin-left:8px'},'Bloques SOT visibles:'),
+      ...BL.map((b,i)=>h('label',{class:'row',style:'gap:4px'},h('input',{type:'checkbox','aria-label':'Mostrar bloque '+b.label,checked:on.has(i),onchange:e=>{
+        if(e.target.checked)on.add(i);else{on.delete(i);for(const k of b.keys)delete S.colF[k];}
+        try{localStorage.setItem(blkKey(sh),JSON.stringify([...on]));}catch(x){}
+        S.sort=(S.sort&&b.keys.includes(S.sort.key)&&!e.target.checked)?null:S.sort;renderTable();}}),b.label)));}
   const acts=h('div',{class:'bar'});
   const W=canW(sh);
   if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
@@ -463,6 +470,22 @@ function buildShell(sh){
 }
 const BLANK='\u0001vacio';
 const nFilt=()=>Object.values(S.colF).filter(v=>v!==undefined&&v!=='').length;
+/* Bloques de columnas (SOT SEM 1 / ID SOT 1 / FECHA SOT 1, luego 2, 3, 4, 5): se pueden ocultar sin borrar. Es solo la vista de cada persona. */
+const BLK_START=/^SOT\s+(SEM|REV)\s*(\d+|AD)?$/i;
+function blocksOf(sh){
+  const blocks=[];let cur=null;
+  for(const c of sh.columns){
+    if(c.type==='calc'||c.derived){if(cur&&c.type==='calc')cur=null;continue;}
+    const m=BLK_START.exec(strip(c.label).replace(/\s+/g,' '));
+    if(m){cur={label:(m[2]||String(blocks.length+1)).toUpperCase(),keys:[c.key]};blocks.push(cur);}
+    else if(cur)cur.keys.push(c.key);}
+  return blocks.length>=2?blocks:null;}
+const blkKey=sh=>'ba_blk_'+(S.uid||'u')+'_'+sh.id;
+function blkOn(sh){
+  if(!S.blk)S.blk={};
+  if(!S.blk[sh.id]){let a=null;try{a=JSON.parse(localStorage.getItem(blkKey(sh))||'null');}catch(e){}S.blk[sh.id]=new Set(Array.isArray(a)?a:[0]);}
+  return S.blk[sh.id];}
+function hiddenKeys(sh){const B=blocksOf(sh);if(!B)return new Set();const on=blkOn(sh);const h2=new Set();B.forEach((b,i)=>{if(!on.has(i))b.keys.forEach(k=>h2.add(k));});return h2;}
 function visibleRecords(sh){
   const rows=S.data[sh.id]||[];const master=sh.kind==='master';
   const cols=colsFor(sh);const fbi=infoFor(sh);
@@ -480,7 +503,8 @@ function visibleRecords(sh){
     const val=x=>cellValue(sh,x.r,c,x.p,fbi);
     recs=recs.slice().sort((a,b)=>{const va=val(a),vb=val(b);const na=typeof va==='number'||(va!==''&&!isNaN(va)&&c.type==='number'),nb=typeof vb==='number';
       const cmp=(na&&nb)?va-vb:String(va).localeCompare(String(vb),'es',{numeric:true});return d*cmp;});}}
-  return {recs,cols,fbi};}
+  const hk=hiddenKeys(sh);
+  return {recs,cols:hk.size?cols.filter(c=>!hk.has(c.key)):cols,fbi};}
 function restoreFocus(){const k=S.focusF;if(!k)return;const el=S.ui.tbl.querySelector('input[data-k="'+k+'"]');if(el){el.focus();const n=el.value.length;try{el.setSelectionRange(n,n);}catch(e){}}}
 let _fT=null;
 function buildHead(sh,cols,recs,master,fbi){
@@ -1233,6 +1257,8 @@ async function boot(){
     try{const me=S.user.me?await S.user.me():null;S.me=(me&&me.name)||'';S.uid=(me&&me.id)||'';}catch(e){S.me='';}
     S.isAdmin=S.auth?S.auth.role==='admin':S.canStruct;S.role=S.isAdmin?'admin':(S.canWrite?'editor':'lector');S.canCreate=S.role!=='lector';}
   setupAccountUI();
+  {const w=$('#who');if(w)w.textContent=(w.textContent?w.textContent+' · ':'')+'v'+APP_V;}
+  if(S.db&&!(window.SHIM_VERSION>=APP_V))$('#banner').replaceChildren(h('div',{class:'banner'},'⚠ Falta actualizar el archivo claude-shim.js en GitHub (versión nueva). Hasta entonces algunas hojas pueden verse vacías o no guardar.'));
   if(!S.db){S.mem=true;S.config=defaultConfig();S.cfgLoaded=true;S.data.dotacion=[];
     $('#banner').replaceChildren(h('div',{class:'banner'},'No hay conexión con la base de datos (¿iniciaste sesión?). Puedes probar la página, pero los cambios no se guardan.'));
     ensureTab();render();return;}
