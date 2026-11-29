@@ -49,6 +49,8 @@ button{cursor:pointer}
 .tab{border:1px solid transparent;border-bottom:none;background:transparent;padding:8px 14px;border-radius:6px 6px 0 0;white-space:nowrap;color:var(--muted);font-weight:500;display:flex;gap:8px;align-items:center}
 .tab small{font-family:var(--mono);font-size:11px;background:var(--hdr);padding:1px 6px;border-radius:10px;color:var(--muted)}
 .tab[aria-selected="true"]{background:var(--panel);border-color:var(--line);color:var(--ink);margin-bottom:-1px;box-shadow:inset 0 2px 0 var(--accent)}
+.tab{transition:background .12s,color .12s,border-color .12s}
+.tab:not([aria-selected="true"]):hover{background:var(--accent-soft);color:var(--ink);border-color:var(--line);cursor:pointer}
 .tab.add{color:var(--accent)}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-width:0}
 .pad{padding:14px 16px}
@@ -206,7 +208,7 @@ const kindOf=hs=>{for(const k of Object.keys(SYN))if(SYN[k].includes(hs))return 
 function toast(msg,kind){const t=h('div',{class:'toast'+(kind==='err'?' err':''),role:'status'},msg);$('#toastbox').append(t);setTimeout(()=>t.remove(),kind==='err'?6000:3200);}
 
 /* ============ estado ============ */
-const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true,isAdmin:true,role:'admin',uid:'',canCreate:true,ucfg:{},cwritten:{},cr:0,cScope:null,colF:{},colFs:{},focusF:'',config:null,cfgLoaded:false,
+const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true,isAdmin:true,role:'admin',uid:'',canCreate:true,ucfg:{},cwritten:{},cr:0,cScope:null,colF:{},colFs:{},nchO:{},focusF:'',config:null,cfgLoaded:false,
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
@@ -226,7 +228,11 @@ const dlFor=(c,id)=>{const o=optList(c);return o?h('datalist',{id},o.map(x=>h('o
 const optErr=c=>'«'+c.label+'»: elige una de las opciones de la lista. Si falta una, pídele al administrador que la agregue.';
 const openPicker=i=>{try{if(i.showPicker)i.showPicker();}catch(e){}};
 /* Permisos por hoja: el admin edita todo; un editor solo sus propias hojas; «Asesores» y las hojas compartidas son de solo lectura para editores. */
-const canW=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&!!sh.owner&&sh.owner===S.uid));
+const isCollab=sh=>!!sh&&!!sh.collab&&!sh.owner&&sh.kind!=='master';
+const canS=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&!!sh.owner&&sh.owner===S.uid));
+/* canW: puede agregar filas. canRow: puede modificar esa fila. En hojas colaborativas (Control, Feedback) el editor agrega y solo modifica lo que subió él. */
+const canW=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback))));
+const canRow=(sh,r)=>!!sh&&(S.isAdmin||(S.role==='editor'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback&&!!r&&r._o===S.uid))));
 const ownerLabel=sh=>sh.owner?(sh.ownerName||'Editor'):'Compartida';
 const ensureCfg=()=>{if(!S.config)S.config=defaultConfig();return S.config;};
 function addSheet(base){if(!S.isAdmin){base.owner=S.uid;base.ownerName=S.me||'Editor';(S.ucfg[S.uid]||(S.ucfg[S.uid]={sheets:[],rev:0})).sheets.push(base);}else ensureCfg().sheets.push(base);}
@@ -265,10 +271,12 @@ function calcCount(sh,row,col){const pre=strip(col.prefix||'SOT SEM');let n=0;
   for(const c of sh.columns){if(!c.derived&&c.type!=='calc'&&strip(c.label).startsWith(pre)&&String(row[c.key]??'')!=='')n++;}return n;}
 const AUTO_FB=[{key:'_mes',label:'MES',auto:'mes'},{key:'_reg',label:'REGISTRO',auto:'reg'},{key:'_r1',label:'REINC. MOTIVO',auto:'r1'},{key:'_r2',label:'REINC. MOTIVO2',auto:'r2'},{key:'_al',label:'ALERTA',auto:'al'}];
 const AUTO_MOD={key:'_mod',label:'MODIFICADO',auto:'mod'};
-const colsFor=sh=>{const c=(sh.feedback||sh.batchOf)?sh.columns.concat(AUTO_FB):sh.columns;return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
+const AUTO_UP={key:'_up',label:'SUBIDO POR',auto:'up'};
+const colsFor=sh=>{let c=(sh.feedback||sh.batchOf)?sh.columns.concat(AUTO_FB):sh.columns;if(isCollab(sh))c=c.concat([AUTO_UP]);return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
 const fmtStamp=t=>{if(!t)return '';const d=new Date(t);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
-const stamp=r=>{if(S.me){const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;}r._by=S.me;r._at=t;}return r;};
+const stamp=r=>{if(S.me){if(!r._o)r._o=S.isAdmin?'shared':S.uid;const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;}r._by=S.me;r._at=t;}return r;};
 const qualOf=r=>r._cby||r._by||'';
+const upName=r=>qualOf(r)||(r._o==='shared'?'Administrador':'');
 const qualTxt=rows=>{const m=new Map();let none=0;for(const r of rows){const q=qualOf(r);if(q)m.set(q,(m.get(q)||0)+1);else none++;}
   const a=[...m.entries()].sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0],'es')).map(([q,n])=>q+' ('+n+')');if(none)a.push('Sin registro ('+none+')');return a.join(' · ');};
 let _fb={};
@@ -301,6 +309,7 @@ function fbCore(rows,sh,c){
   return out;}
 function cellValue(sh,row,col,p,fbi){
   if(col.derived)return p?(p[col.derived]??''):'';
+  if(col.auto==='up')return upName(row)||'—';
   if(col.auto==='mod')return row._by?row._by+' · '+fmtStamp(row._at):'';
   if(col.auto){const i=fbi&&fbi.get(row._id);return i?(i[col.auto]??''):'';}
   if(col.type==='calc')return calcCount(sh,row,col);
@@ -316,14 +325,29 @@ function persist(id,now){
   if(S.mem){S.dirty[id]=false;return;}
   setStatus('busy');clearTimeout(S.timers[id]);
   S.timers[id]=setTimeout(()=>{S.chain[id]=(S.chain[id]||Promise.resolve()).then(()=>flush(id));},now?0:600);}
+const docObj=(sh,id,n,rows,o)=>sh.kind==='master'?{sheet:id,n,rows}:{sheet:id,n,rows,owner:o,pub:isCollab(sh)||!sh.owner};
+function delSheetDocs(sh){if(S.mem)return;const coll=S.db.collection(collOf(sh));const ids=new Set((S.remote[collOf(sh)][sh.id]||[]).map(c=>c.id));for(let i=0;i<Math.max(S.nch[sh.id]||0,1);i++)ids.add(sh.id+'_'+i);for(const d of ids)coll.doc(d).delete().catch(()=>{});}
 async function flush(id){
   const sh=sheetById(id);if(!sh||!S.db)return;const v=S.edv[id];
   try{
-    const coll=S.db.collection(collOf(sh));const chunks=pack(S.data[id]||[]);
-    for(let i=0;i<chunks.length;i++){const docId=id+'_'+i;const obj={sheet:id,n:i,rows:chunks[i],owner:sh.owner||'shared'};const str=JSON.stringify(obj);
-      if(S.written[docId]!==str){await coll.doc(docId).set(sh.kind==='master'?{sheet:id,n:i,rows:chunks[i]}:obj);S.written[docId]=str;}}
-    for(let j=chunks.length;j<(S.nch[id]||0);j++){await coll.doc(id+'_'+j).delete();delete S.written[id+'_'+j];}
-    S.nch[id]=chunks.length;
+    const coll=S.db.collection(collOf(sh));
+    if(isCollab(sh)){
+      const by=new Map();for(const r of S.data[id]||[]){if(!r._o)r._o=S.isAdmin?'shared':S.uid;if(!by.has(r._o))by.set(r._o,[]);by.get(r._o).push(r);}
+      const owners=new Set([...by.keys(),...Object.keys(S.nchO[id]||{})]);S.nchO[id]=S.nchO[id]||{};
+      for(const o of owners){if(!S.isAdmin&&o!==S.uid)continue;
+        const rs=by.get(o)||[];const chunks=(rs.length||o==='shared')?pack(rs):[];const base=o==='shared'?id:id+'~'+o;
+        for(let i=0;i<chunks.length;i++){const docId=base+'_'+i;const obj=docObj(sh,id,i,chunks[i],o);const str=JSON.stringify(obj);
+          if(S.written[docId]!==str){await coll.doc(docId).set(obj);S.written[docId]=str;}}
+        for(let j=chunks.length;j<(S.nchO[id][o]||0);j++){await coll.doc(base+'_'+j).delete();delete S.written[base+'_'+j];}
+        S.nchO[id][o]=chunks.length;}
+    }else{
+      const chunks=pack(S.data[id]||[]);
+      for(let i=0;i<chunks.length;i++){const docId=id+'_'+i;const obj=docObj(sh,id,i,chunks[i],sh.owner||'shared');const str=JSON.stringify(obj);
+        if(S.written[docId]!==str){await coll.doc(docId).set(obj);S.written[docId]=str;}}
+      for(let j=chunks.length;j<(S.nch[id]||0);j++){await coll.doc(id+'_'+j).delete();delete S.written[id+'_'+j];}
+      S.nch[id]=chunks.length;
+      if(S.isAdmin&&!sh.owner&&sh.kind!=='master'){const keep=new Set(chunks.map((_,i)=>id+'_'+i));for(const c of (S.remote.chunks[id]||[]))if(!keep.has(c.id)){coll.doc(c.id).delete().catch(()=>{});}}
+    }
     if(S.edv[id]===v){S.dirty[id]=false;if(!Object.values(S.dirty).some(Boolean))setStatus('ok');}
   }catch(e){
     const msg=e&&e.code==='invalid_argument'?'No tienes permiso para modificar esta hoja.':(e&&e.code==='quota_exceeded'?'Se llenó el espacio de la base de datos.':'No se pudo guardar. Reintentando…');
@@ -346,9 +370,13 @@ function applyRemote(){
   for(const id of ids){
     if(S.dirty[id])continue;
     const sh=sheetById(id);if(!sh)continue;
-    const list=(S.remote[collOf(sh)][id])||[];list.sort((a,b)=>a.n-b.n);
-    const rows=[];for(const c of list){rows.push(...(c.rows||[]));S.written[c.id]=JSON.stringify(sh.kind==='master'?{sheet:id,n:c.n,rows:c.rows||[]}:{sheet:id,n:c.n,rows:c.rows||[],owner:sh.owner||'shared'});}
-    S.data[id]=rows;S.nch[id]=list.length;}
+    const list=(S.remote[collOf(sh)][id])||[];const ow=c=>c.owner||'shared';
+    list.sort((a,b)=>(ow(a)==='shared'?'':ow(a)).localeCompare(ow(b)==='shared'?'':ow(b))||a.n-b.n);
+    const rows=[],nO={};
+    for(const c of list){const o=isCollab(sh)?ow(c):(sh.owner||'shared');
+      if(isCollab(sh)){for(const r of (c.rows||[]))r._o=o;nO[o]=(nO[o]||0)+1;}
+      rows.push(...(c.rows||[]));S.written[c.id]=JSON.stringify(docObj(sh,id,c.n,c.rows||[],o));}
+    S.data[id]=rows;S.nch[id]=list.length;S.nchO[id]=nO;}
 }
 function subscribe(){
   const db=S.db;let loaded=0;
@@ -356,7 +384,7 @@ function subscribe(){
   const err=e=>{setStatus('err',(e&&e.message)||'Error de conexión');};
   db.doc('config/main').onSnapshot(s=>{
     if(!S.cfgSaving)S.config=s.exists?s.data():null;
-    S.cfgLoaded=true;S.cr++;clearTimeout(timer);S.shellKey='';ensureTab();applyRemote();ensureStd();refresh();setStatus('ok');},err);
+    S.cfgLoaded=true;S.cr++;clearTimeout(timer);S.shellKey='';ensureTab();applyRemote();ensureStd();ensureCollab();refresh();setStatus('ok');},err);
   const onU=(k,d)=>{if(S.cfgSaving)return;if(d&&d.sheets){S.ucfg[k]={sheets:d.sheets,rev:d.rev||0};S.cwritten[k]=JSON.stringify(d.sheets);}else delete S.ucfg[k];};
   const afterU=()=>{S.cr++;S.shellKey='';ensureTab();applyRemote();refresh();};
   if(S.isAdmin)db.collection('usheets').onSnapshot(snap=>{const seen=new Set();snap.docs.forEach(d=>{seen.add(d.id);onU(d.id,d.data());});for(const k of Object.keys(S.ucfg))if(!seen.has(k)&&!S.cfgSaving)delete S.ucfg[k];afterU();},err);
@@ -377,10 +405,13 @@ function setTab(t){S.tab=t;S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.page=1;S.
   try{localStorage.setItem('ba_tab',t);}catch(e){}render();}
 function renderTabs(){
   const box=$('#tabs');box.replaceChildren();
-  for(const sh of sheets()){
-    const n=(S.data[sh.id]||[]).length;
+  const rank=sh=>sh.kind==='master'?0:(sh.id==='control'&&!sh.owner)?1:(sh.batchOf&&!sh.owner)?2:(sh.feedback&&!sh.owner)?3:5;
+  const items=sheets().map((sh,i)=>({sh,i,k:rank(sh)}));items.push({conteo:true,i:-1,k:4});
+  items.sort((a,b)=>a.k-b.k||a.i-b.i);
+  for(const it of items){
+    if(it.conteo){box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='conteo',onclick:()=>setTab('conteo')},'Conteo mensual'));continue;}
+    const sh=it.sh;const n=(S.data[sh.id]||[]).length;
     box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab===sh.id,onclick:()=>setTab(sh.id)},sh.kind==='master'?'Asesores':sh.name,(S.isAdmin&&sh.owner)?h('small',{title:'Hoja de '+ownerLabel(sh)},'· '+ownerLabel(sh)):null,h('small',null,n)));}
-  box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='conteo',onclick:()=>setTab('conteo')},'Conteo mensual'));
   if(S.canCreate||S.mem)box.append(h('button',{class:'tab add',onclick:openNewSheet,title:'Crear una sección nueva'},'+ Nueva hoja'));
   $('#btnAll').hidden=!S.downloads;}
 function refresh(){S.ver++;render();}
@@ -402,7 +433,7 @@ function buildShell(sh){
   const count=h('span',{class:'hint'});ui.count=count;
   const note=sh.batchOf?'Lote de feedback que va rotando. Aquí ves si el asesor ya cometió el mismo motivo este mes (cuenta el historial). Cuando lo revises, pásalo al historial: no se duplican registros y estas filas aún no entran al Conteo mensual.':master?'Lista única de asesores. Las demás hojas toman de aquí el nombre, coordinador, piso y región; no hay que buscar nada.'
     :(sh.link?'Escribe solo el DNI o usuario: el nombre, coordinador, piso y región se completan solos desde Asesores.':'Hoja libre, sin enlace a Asesores.');
-  const roNote=canW(sh)?'':(master?' (Solo lectura: solo el administrador modifica esta lista.)':sh.owner?' (Solo lectura.)':' (Hoja compartida: solo lectura.)');
+  const roNote=(canW(sh)&&isCollab(sh)&&!S.isAdmin)?' (Puedes agregar filas; solo modificas las que subiste tú.)':canW(sh)?'':(sh.feedback&&isCollab(sh)?' (Historial: solo lectura. El administrador lo gestiona.)':(master?' (Solo lectura: solo el administrador modifica esta lista.)':sh.owner?' (Solo lectura.)':' (Hoja compartida: solo lectura.)'));
   const search=h('input',{type:'search',id:'q',placeholder:'Buscar en la hoja…',value:S.q,'aria-label':'Buscar',oninput:e=>{S.q=e.target.value;S.page=1;renderTable();}});
   const bar=h('div',{class:'bar'},search);
   const cols=sh.columns;const hasC=cols.some(c=>c.derived==='coordinador')||master;const hasP=cols.some(c=>c.derived==='piso')||master;
@@ -416,11 +447,11 @@ function buildShell(sh){
   if(W)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
   if(W)acts.append(h('button',{class:'btn',onclick:()=>openImport(sh)},'Importar / pegar desde Excel'));
   if(W)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
-  if(W&&sh.batchOf)acts.append(h('button',{class:'btn primary',onclick:()=>openPass(sh)},'Pasar al historial →'));
+  if((S.isAdmin||S.role==='editor')&&sh.batchOf)acts.append(h('button',{class:'btn primary',onclick:()=>openPass(sh)},'Pasar al historial →'));
   if(master&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openDotSync},'Actualizar dotación desde archivo'));
-  if(W)acts.append(h('button',{class:'btn',onclick:()=>openColumns(sh)},'Columnas'));
+  if(canS(sh))acts.append(h('button',{class:'btn',onclick:()=>openColumns(sh)},'Columnas'));
   if(S.isAdmin&&sh.columns.some(c=>c.list))acts.append(h('button',{class:'btn',onclick:openMotivos},'Opciones de motivo'));
-  if(W&&!master)acts.append(h('button',{class:'btn danger',onclick:()=>deleteSheet(sh)},'Eliminar hoja'));
+  if(canS(sh)&&!master)acts.append(h('button',{class:'btn danger',onclick:()=>deleteSheet(sh)},'Eliminar hoja'));
   if(S.downloads)acts.append(h('button',{class:'btn',onclick:()=>exportSheets([sh])},'Descargar Excel'));
   ui.selbar=h('div',{class:'sel'});
   ui.tbl=h('div',{class:'tbl'});ui.pager=h('div',{class:'pager'});
@@ -495,7 +526,7 @@ function renderTable(){
       tr.append(h('td',null,p?h('span',{class:'pill ok',title:p.nombre||''},'✓'):h('span',{class:'pill warn',title:'No se encontró en Asesores. Revisa el DNI o usuario.'},has?'Sin enlace':'—')));}
     for(const c of cols){
       const v=cellValue(sh,r,c,p,fbi);
-      const editable=canW(sh)&&!c.derived&&!c.auto&&c.type!=='calc';
+      const editable=canRow(sh,r)&&!c.derived&&!c.auto&&c.type!=='calc';
       let content=v;
       if(c.type==='date')content=fmtDate(String(v));
       if(c.auto==='al'&&v)content=h('span',{class:'pill '+(String(v).startsWith('CRÍT')?'bad':String(v).startsWith('REINC')?'warn':String(v).startsWith('DUPL')?'mute':'ok')},v);
@@ -518,9 +549,12 @@ function updateSel(sh,recs){
   if(!ids.length)return;
   bar.append(h('b',null,ids.length+(ids.length===1?' fila seleccionada':' filas seleccionadas')));
   const master=sh.kind==='master';
-  if(canW(sh)){
+  const rowsSel=(S.data[sh.id]||[]).filter(r=>ids.includes(r._id));const mine=rowsSel.filter(r=>canRow(sh,r));
+  if(mine.length){
     bar.append(h('button',{class:'btn sm',onclick:()=>openBulk(sh)},'Edición masiva'),
-      h('button',{class:'btn sm danger',onclick:async()=>{if(await confirmBox('¿Eliminar '+ids.length+' fila(s) de «'+sh.name+'»? Esta acción no se puede deshacer.','Eliminar',true)){const set=new Set(ids);S.data[sh.id]=(S.data[sh.id]||[]).filter(r=>!set.has(r._id));S.sel=new Set();persist(sh.id,true);renderTable();toast('Se eliminaron '+ids.length+' filas.');}}},'Eliminar'));}
+      h('button',{class:'btn sm danger',onclick:async()=>{const n=mine.length;if(await confirmBox('¿Eliminar '+n+' fila(s) de «'+sh.name+'»?'+(n<ids.length?' (Las otras '+(ids.length-n)+' no son tuyas y no se tocan.)':'')+' Esta acción no se puede deshacer.','Eliminar',true)){const set=new Set(mine.map(r=>r._id));S.data[sh.id]=(S.data[sh.id]||[]).filter(r=>!set.has(r._id));S.sel=new Set();persist(sh.id,true);renderTable();toast('Se eliminaron '+n+' filas.');}}},'Eliminar'));}
+  if(sh.batchOf&&(S.isAdmin||S.role==='editor'))bar.append(h('button',{class:'btn sm primary',onclick:()=>openPass(sh,ids)},'Pasar al historial'+(S.isAdmin?'':' (solo las tuyas)')));
+  if(sh.feedback&&S.isAdmin&&sheets().some(x=>x.batchOf===sh.id))bar.append(h('button',{class:'btn sm',onclick:()=>openReturn(sh,ids)},'Devolver a Feedback'));
   bar.append(h('button',{class:'btn sm',onclick:()=>{S.sel=new Set();renderTable();}},'Quitar selección'));}
 function startEdit(td,sh,row,col){
   if(S.editing)return;S.editing=true;
@@ -646,9 +680,9 @@ function openImport(sh){
       m.setActions([{label:'Atrás',onClick:()=>{st.stage=2;paint();}},{label:'Aplicar cambios',primary:true,disabled:!p.adds.length&&!p.updates.length,onClick:()=>{
         const rows=S.data[sh.id]||(S.data[sh.id]=[]);
         for(const a of p.adds)rows.push(stamp(a.row));
-        for(const u of p.updates){for(const c of u.changes){if(c.nv==='')delete u.row[c.key];else u.row[c.key]=c.nv;}stamp(u.row);}
+        let skN=0;for(const u of p.updates){if(!canRow(sh,u.row)){skN++;continue;}for(const c of u.changes){if(c.nv==='')delete u.row[c.key];else u.row[c.key]=c.nv;}stamp(u.row);}
         persist(sh.id,true);S.page=Math.max(1,Math.ceil(rows.length/PAGE));m.close();refresh();
-        toast('Listo: '+p.adds.length+' agregados, '+p.updates.length+' actualizados.');}}]);
+        toast('Listo: '+p.adds.length+' agregados, '+(p.updates.length-skN)+' actualizados.'+(skN?' ⚠ '+skN+' ya existían y los subió otra persona: no se modificaron.':''),skN?'err':undefined);}}]);
     }}
   function gotoMap(keepHr){const s=src();if(!keepHr)st.si=Math.min(st.si,st.sheets.length-1);
     const labels=new Set(targets.map(c=>strip(c.label)));
@@ -707,13 +741,14 @@ function openQuickAdd(sh){
   const selO=h('select',{id:'qaFrom','aria-label':'Copiar de otra hoja'},h('option',{value:''},'Copiar la lista de otra hoja…'),others.map(s=>h('option',{value:s.id},s.name)));
   let items=[];
   const calc=()=>{
-    const ex=new Set((S.data[sh.id]||[]).map(r=>rowKey(sh,r)).filter(Boolean));const seen=new Set();items=[];
+    const exRow=new Map();for(const r of S.data[sh.id]||[]){const k=rowKey(sh,r);if(k)exRow.set(k,r);}const ex=new Set(exRow.keys());const seen=new Set();items=[];
     for(const line of ta.value.split(/\n/)){const t=line.split(/[\t;,]/)[0].trim();if(!t)continue;
       const p=lookupToken(t);const key=p?personaKey(p):'T:'+t.toUpperCase();
-      let st=p?'Nuevo':'No encontrado';if(seen.has(key))st='Repetido';else if(ex.has(key))st='Ya está en la hoja';seen.add(key);items.push({t,p,st});}
+      let st=p?'Nuevo':'No encontrado';if(seen.has(key))st='Repetido';else if(ex.has(key))st='Ya está en la hoja';seen.add(key);items.push({t,p,st,by:st==='Ya está en la hoja'?upName(exRow.get(key)||{}):''});}
     const n=items.filter(i=>i.st==='Nuevo'||(i.st==='No encontrado'&&chk.checked)).length;
     prev.replaceChildren(items.length?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Dato','Asesor','Coordinador','Estado'].map(x=>h('th',null,x)))),
-      h('tbody',null,items.map(i=>h('tr',null,h('td',{class:'mono'},i.t),h('td',null,i.p?.nombre||'—'),h('td',null,i.p?.coordinador||'—'),h('td',null,h('span',{class:'pill '+(i.st==='Nuevo'?'ok':i.st==='No encontrado'?'warn':'mute')},i.st))))))):'');
+      h('tbody',null,items.map(i=>h('tr',null,h('td',{class:'mono'},i.t),h('td',null,i.p?.nombre||'—'),h('td',null,i.p?.coordinador||'—'),h('td',null,h('span',{class:'pill '+(i.st==='Nuevo'?'ok':i.st==='No encontrado'?'warn':'bad')},i.st==='Nuevo'||i.st==='No encontrado'?i.st:'⚠ '+i.st+(i.by?' · subido por '+i.by:'')))))))):'');
+    {const d=items.filter(i=>i.st==='Ya está en la hoja'||i.st==='Repetido');if(d.length)prev.prepend(h('div',{class:'banner'},'⚠ Alerta: '+d.length+' documento(s) repetido(s) — '+d.slice(0,5).map(i=>i.t+(i.by?' (subido por '+i.by+')':'')).join(', ')+(d.length>5?'…':'')+'. No se agregan de nuevo.'));}
     m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:n?'Agregar '+n+' asesor'+(n===1?'':'es'):'Agregar',primary:true,disabled:!n,onClick:apply}]);};
   const apply=()=>{const rows=S.data[sh.id]||(S.data[sh.id]=[]);let n=0;
     for(const i of items){if(!(i.st==='Nuevo'||(i.st==='No encontrado'&&chk.checked)))continue;
@@ -752,7 +787,7 @@ function openRowForm(sh){
   const save=()=>{const row={_id:uid()};
     for(const c of fields){const v=normByType(inputs[c.key].value,c);if(v!==''&&optList(c)&&!canonOpt(c,v)){toast(optErr(c),'err');return;}if(v!=='')row[c.key]=v;}
     if(Object.keys(row).length<=1){toast('Completa al menos un dato.','err');return;}
-    if(!sh.multi){const k=rowKey(sh,row);if(k&&(S.data[sh.id]||[]).some(r=>rowKey(sh,r)===k)){toast('Ese asesor ya está en la hoja. Edítalo directamente en la tabla.','err');return;}}
+    if(!sh.multi){const k=rowKey(sh,row);{const dupR=k?(S.data[sh.id]||[]).find(r=>rowKey(sh,r)===k):null;if(dupR){toast('⚠ Documento repetido: ese asesor ya está en la hoja'+(upName(dupR)?' (subido por '+upName(dupR)+')':'')+'.','err');return;}}}
     if(sh.link&&!master){const p=resolveIdent({doc:roles.doc?row[roles.doc]:'',user:roles.user?row[roles.user]:'',name:roles.name?row[roles.name]:''});
       if(p){if(roles.doc&&!row[roles.doc]&&p.documento)row[roles.doc]=String(p.documento);if(roles.user&&!row[roles.user]&&p.usuario)row[roles.user]=p.usuario;}}
     (S.data[sh.id]||(S.data[sh.id]=[])).push(stamp(row));S.flash=row._id;S.page=Math.max(1,Math.ceil(S.data[sh.id].length/PAGE));S.sort=null;
@@ -760,29 +795,42 @@ function openRowForm(sh){
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:save}]);upd();}
 
 /* ---- Pasar lote de Feedback al historial ---- */
-function openPass(sh){
+function openPass(sh,only){
   const hist=sheetById(sh.batchOf);if(!hist){toast('No se encontró la hoja de historial.','err');return;}
-  const info=batchInfo(sh),rows=S.data[sh.id]||[];
-  if(!rows.length){toast('El Feedback está vacío.','err');return;}
-  const fresh=rows.filter(r=>!(info.get(r._id)||{}).dup);
-  const dups=rows.length-fresh.length,unl=fresh.filter(r=>!resolveRow(sh,r)).length;
+  const info=batchInfo(sh);let rows=S.data[sh.id]||[];
+  if(only&&only.length)rows=rows.filter(r=>only.includes(r._id));
+  const own=S.isAdmin?rows:rows.filter(r=>r._o===S.uid);const skipped=rows.length-own.length;
+  if(!own.length){toast(skipped?'Solo puedes pasar al historial lo que tú subiste.':'No hay filas para pasar.','err');return;}
+  const fresh=own.filter(r=>!(info.get(r._id)||{}).dup);
+  const dups=own.length-fresh.length,unl=fresh.filter(r=>!resolveRow(sh,r)).length;
   const rein=fresh.filter(r=>/^(REINC|CRÍT)/.test((info.get(r._id)||{}).al||'')).length;
   const clr=h('input',{type:'checkbox',id:'passClr',checked:true});
   const m=modal({title:'Pasar al historial',sub:'Las filas nuevas se agregan al final de «'+hist.name+'».',body:[
     h('div',{class:'kpis'},[['Se pasan',fresh.length],['Ya estaban (se omiten)',dups],['Reincidentes o críticos',rein],['Sin enlace',unl]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))),
-    h('label',{class:'opt'},clr,'Vaciar el Feedback después de pasarlo'),
+    skipped?h('div',{class:'banner'},skipped+' fila(s) las subió otra persona y no se pasan: cada quien pasa solo lo suyo.'):null,
+    h('label',{class:'opt'},clr,'Quitar del Feedback las filas pasadas'),
     unl?h('div',{class:'banner'},unl+' fila(s) tienen un usuario que no está en Asesores; se pasan igual y quedan marcadas «Sin enlace».'):null],actions:[]});
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Pasar '+fresh.length+' al historial',primary:true,disabled:!fresh.length&&!clr.checked,onClick:()=>{
     const hr=S.data[hist.id]||(S.data[hist.id]=[]);
     for(const r of fresh)hr.push(stamp({...r,_id:uid()}));
     if(fresh.length)persist(hist.id,true);
-    if(clr.checked){S.data[sh.id]=[];S.sel=new Set();persist(sh.id,true);}
+    if(clr.checked){const gone=new Set(own.map(r=>r._id));S.data[sh.id]=(S.data[sh.id]||[]).filter(r=>!gone.has(r._id));S.sel=new Set();persist(sh.id,true);}
     m.close();refresh();toast('Se pasaron '+fresh.length+' registros al historial'+(dups?' ('+dups+' ya estaban)':'')+'.');}}]);}
+
+/* ---- Devolver gestiones del historial a Feedback (solo administrador) ---- */
+async function openReturn(hist,ids){
+  const batch=sheets().find(x=>x.batchOf===hist.id&&!x.owner);if(!batch||!S.isAdmin){toast('No hay una hoja de Feedback a la que devolver.','err');return;}
+  const rows=(S.data[hist.id]||[]).filter(r=>ids.includes(r._id));if(!rows.length)return;
+  if(!(await confirmBox('¿Devolver '+rows.length+' registro(s) a «'+batch.name+'»? Se quitan del historial y vuelven a su dueño original para revisarlos de nuevo.','Devolver')))return;
+  const br=S.data[batch.id]||(S.data[batch.id]=[]);
+  for(const r of rows)br.push(stamp({...r,_id:uid()}));
+  const gone=new Set(rows.map(r=>r._id));S.data[hist.id]=(S.data[hist.id]||[]).filter(r=>!gone.has(r._id));S.sel=new Set();
+  persist(batch.id,true);persist(hist.id,true);refresh();toast('Se devolvieron '+rows.length+' registros a '+batch.name+'.');}
 
 /* ---- Edición masiva ---- */
 function openBulk(sh){
   const {recs}=visibleRecords(sh);
-  const sel=[...S.sel];const target=sel.length?sel:recs.map(x=>x.r._id);
+  const sel=[...S.sel];const byId=new Map((S.data[sh.id]||[]).map(r=>[r._id,r]));const target=(sel.length?sel:recs.map(x=>x.r._id)).filter(id=>canRow(sh,byId.get(id)));
   const cols=ownCols(sh);
   const cs=h('select',{id:'bkCol'},cols.map(c=>h('option',{value:c.key},c.label)));
   const holder=h('div',{class:'field'});const empty=h('input',{type:'checkbox',id:'bkEmpty'});
@@ -815,13 +863,17 @@ function openMotivos(){
 /* ---- Eliminar hoja ---- */
 const STD_SHEETS=[{"id": "feedback", "name": "Historial Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "feedback": {"sot": "sot", "user": "usuario", "date": "fecha", "m1": "motivo", "m2": "motivo2"}, "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}, {"id": "feedback_lote", "name": "Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "batchOf": "feedback", "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}];
 async function deleteSheet(sh){
-  if(sh.kind==='master'||!canW(sh))return;
+  if(sh.kind==='master'||!canS(sh))return;
   if(!(await confirmBox('¿Eliminar la hoja «'+sh.name+'» y todas sus filas? No se puede deshacer.'+(STD_SHEETS.some(x=>x.id===sh.id)?' Es una hoja estándar: podrás volver a crearla vacía desde «+ Nueva hoja».':''),'Eliminar hoja',true)))return;
-  removeSheet(sh);delete S.data[sh.id];
+  delSheetDocs(sh);removeSheet(sh);delete S.data[sh.id];
   if(S.isAdmin&&STD_SHEETS.some(x=>x.id===sh.id)){ensureCfg();S.config.removed=(S.config.removed||[]).concat(sh.id);}
-  const nch=S.nch[sh.id]||1;if(!S.mem)for(let i=0;i<nch;i++)S.db.collection(collOf(sh)).doc(sh.id+'_'+i).delete().catch(()=>{});
   ensureTab();await saveConfig();toast('Hoja eliminada.');}
 /* Hojas estándar (Historial Feedback y Feedback): el administrador siempre las tiene, salvo que las elimine a propósito. */
+/* Control, Feedback e Historial Feedback son colaborativas: los editores agregan filas y solo modifican las suyas. */
+function ensureCollab(){
+  if(!S.isAdmin||S.mem||!S.config||S.collabDone)return;S.collabDone=true;let ch=false;
+  for(const sh of S.config.sheets)if(['control','feedback_lote','feedback'].includes(sh.id)&&sh.collab===undefined){sh.collab=true;ch=true;}
+  if(ch)saveConfig();}
 function ensureStd(){
   if(!S.isAdmin||S.mem||!S.config||S.stdDone)return;S.stdDone=true;
   const rm=S.config.removed||[];const add=STD_SHEETS.filter(x=>!rm.includes(x.id)&&!S.config.sheets.some(y=>y.id===x.id)&&!sheets().some(y=>y.id===x.id));
@@ -836,6 +888,7 @@ function openColumns(sh){
   const list=h('div',{class:'field'});
   const nameInp=h('input',{type:'text',id:'shName',value:work.name});
   const countChk=h('input',{type:'checkbox',id:'shCount',checked:!!work.countBase,onchange:e=>{work.countBase=e.target.checked;}});
+  const collabChk=h('input',{type:'checkbox',id:'shCollab',checked:!!work.collab,onchange:e=>{work.collab=e.target.checked;}});
   const paint=()=>{list.replaceChildren(h('span',{class:'lab'},'Columnas (en el orden en que se ven)'),
     ...work.columns.map((c,i)=>{
       const locked=master&&c.role;
@@ -859,6 +912,7 @@ function openColumns(sh){
   const m=modal({title:'Columnas de «'+(master?'Asesores':sh.name)+'»',wide:true,sub:'Los cambios se aplican a todos los que usan la hoja.',body:[
     master?null:h('div',{class:'field'},h('label',{for:'shName'},'Nombre de la hoja'),nameInp),
     (!master&&!sh.feedback)?h('label',{class:'opt'},countChk,'Usar los asesores de esta hoja como lista del Conteo mensual'):null,
+    (!master&&S.isAdmin&&!sh.owner)?h('label',{class:'opt'},collabChk,'Hoja colaborativa: los editores pueden agregar filas y solo modifican las que subieron ellos'):null,
     list,
     h('div',{class:'field'},h('span',{class:'lab'},'Agregar columna'),h('div',{class:'row'},newLab,newType,h('button',{class:'btn',onclick:()=>{const l=newLab.value.trim();if(!l){toast('Escribe el nombre de la columna.','err');return;}
       const t=newType.value;work.columns.push(t==='calc'?{key:slug(l)+'_'+uid(),label:l,type:'calc',prefix:'SOT SEM'}:{key:slug(l)+'_'+uid(),label:l,type:t});newLab.value='';paint();}},'Agregar'))),
@@ -869,7 +923,7 @@ function openColumns(sh){
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar columnas',primary:true,onClick:()=>{
     const removed=sh.columns.filter(c=>!work.columns.some(w=>w.key===c.key)&&!c.derived&&c.type!=='calc').map(c=>c.key);
     const real=sheetById(sh.id);real.columns=work.columns;
-    if(!master){real.name=nameInp.value.trim()||real.name;real.countBase=!!work.countBase;}
+    if(!master){real.name=nameInp.value.trim()||real.name;real.countBase=!!work.countBase;if(S.isAdmin&&!real.owner)real.collab=!!work.collab;}
     if(removed.length){for(const r of S.data[sh.id]||[])for(const k of removed)delete r[k];persist(sh.id,true);}
     m.close();saveConfig();toast('Columnas guardadas.');}}]);}
 
@@ -1153,7 +1207,7 @@ async function restoreFrom(file,m){
   S.config={sheets:obj.config.sheets.filter(x=>!x.owner),rev:rv,removed:obj.config.removed||[]};
   for(const x of obj.config.sheets.filter(x=>x.owner)){(S.ucfg[x.owner]||(S.ucfg[x.owner]={sheets:[],rev:0})).sheets.push(x);}
   for(const sh of obj.config.sheets){S.data[sh.id]=obj.data[sh.id]||[];persist(sh.id,true);}
-  if(!S.mem)for(const sh of old){if(obj.config.sheets.some(x=>x.id===sh.id))continue;const n=S.nch[sh.id]||1;for(let i=0;i<n;i++)S.db.collection(collOf(sh)).doc(sh.id+'_'+i).delete().catch(()=>{});delete S.data[sh.id];}
+  if(!S.mem)for(const sh of old){if(obj.config.sheets.some(x=>x.id===sh.id))continue;delSheetDocs(sh);delete S.data[sh.id];}
   S.sel=new Set();S.q='';S.fCoord='';S.fPiso='';S.page=1;S.sort=null;S.colF={};ensureTab();await saveConfig();toast('Respaldo restaurado.');}
 function openBackup(){
   const lb=lastBackup();
