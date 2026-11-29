@@ -16,10 +16,21 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == u || isAdmin());
       allow write: if isAdmin();
     }
-    // Estructura de hojas y lista de asesores: solo administradores escriben.
+    // Hojas compartidas y lista de asesores: solo el administrador escribe; todos los usuarios con acceso leen.
     match /config/{doc} { allow read: if isViewer(); allow write: if isAdmin(); }
     match /master/{doc} { allow read: if isViewer(); allow write: if isAdmin(); }
-    // Datos de las demás hojas: editores y administradores escriben.
-    match /chunks/{doc} { allow read: if isViewer(); allow write: if isEditor(); }
+    // Estructura de las hojas de cada editor: el editor las lee y escribe; el administrador ve y edita todas.
+    match /usheets/{u} {
+      allow read: if isAdmin() || (isViewer() && request.auth.uid == u);
+      allow write: if isAdmin() || (isEditor() && request.auth.uid == u);
+    }
+    // Datos de las hojas. owner = 'shared' (administrador) o el id del dueño. pub = true si todos pueden leerlo
+    // (hojas compartidas y colaborativas); pub = false para las hojas privadas de un editor.
+    match /chunks/{doc} {
+      allow read: if isAdmin() || (isViewer() && (resource.data.pub == true || resource.data.owner == 'shared' || resource.data.owner == request.auth.uid));
+      allow create: if isAdmin() || (isEditor() && request.resource.data.owner == request.auth.uid);
+      allow update: if isAdmin() || (isEditor() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid);
+      allow delete: if isAdmin() || (isEditor() && resource.data.owner == request.auth.uid);
+    }
   }
 }
