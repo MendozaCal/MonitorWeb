@@ -82,6 +82,9 @@ tbody tr.on td{background:var(--sel)}
 td.mono,td.id{font-family:var(--mono);font-size:12px}
 td.der{color:var(--muted)}
 td.ed{cursor:text}
+td.revc{min-width:215px;white-space:nowrap}
+
+td.dis{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--alt) 6px 12px);cursor:not-allowed}
 td.ed:hover{box-shadow:inset 0 0 0 1px var(--accent)}
 td.long{max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 td input,td textarea{width:100%;min-width:140px;padding:3px 6px}
@@ -212,7 +215,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=5;
+const PAGE=100;const APP_V=7;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -274,7 +277,8 @@ function calcCount(sh,row,col){const pre=strip(col.prefix||'SOT SEM');let n=0;
 const AUTO_FB=[{key:'_mes',label:'MES',auto:'mes'},{key:'_reg',label:'REGISTRO',auto:'reg'},{key:'_r1',label:'REINC. MOTIVO',auto:'r1'},{key:'_r2',label:'REINC. MOTIVO2',auto:'r2'},{key:'_al',label:'ALERTA',auto:'al'}];
 const AUTO_MOD={key:'_mod',label:'MODIFICADO',auto:'mod'};
 const AUTO_UP={key:'_up',label:'SUBIDO POR',auto:'up'};
-const colsFor=sh=>{let c=(sh.feedback||sh.batchOf)?sh.columns.concat(AUTO_FB):sh.columns;if(isCollab(sh))c=c.concat([AUTO_UP]);return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
+const colsFor=sh=>{let c=(sh.feedback||sh.batchOf)?sh.columns.concat(AUTO_FB):sh.columns;
+  {const B=blocksOf(sh);if(B){const ix=c.findIndex(x=>x.key===B[0].keys[0]);if(ix>=0){c=c.slice();c.splice(ix,0,AUTO_REV);}}}if(isCollab(sh))c=c.concat([AUTO_UP]);return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
 const fmtStamp=t=>{if(!t)return '';const d=new Date(t);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
 const stamp=r=>{if(S.me){if(!r._o)r._o=S.isAdmin?'shared':S.uid;const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;}r._by=S.me;r._at=t;}return r;};
 const qualOf=r=>r._cby||r._by||'';
@@ -312,7 +316,8 @@ function fbCore(rows,sh,c){
 function cellValue(sh,row,col,p,fbi){
   if(col.derived)return p?(p[col.derived]??''):'';
   if(col.auto==='up')return upName(row)||'—';
-  if(col.auto==='mod')return row._by?row._by+' · '+fmtStamp(row._at):'';
+  if(col.auto==='rev'){const B=blocksOf(sh);return B?B.filter((b,i)=>revOn(row,b,i)).map(b=>b.label).join(','):'';}
+  if(col.auto==='mod')return row._by?((isCollab(sh)&&row._by===qualOf(row)?'':row._by+' · ')+fmtStamp(row._at)):'';
   if(col.auto){const i=fbi&&fbi.get(row._id);return i?(i[col.auto]??''):'';}
   if(col.type==='calc')return calcCount(sh,row,col);
   return row[col.key]??'';}
@@ -445,20 +450,21 @@ function buildShell(sh){
   if(sh.link&&!master)bar.append(h('label',{class:'row'},h('input',{type:'checkbox',id:'unl',checked:S.unl,onchange:e=>{S.unl=e.target.checked;S.page=1;renderTable();}}),'Solo sin enlace'));
   const BL=blocksOf(sh);
   if(BL){const on=blkOn(sh);
-    bar.append(h('span',{class:'lab',title:'Solo cambia lo que ves tú. Los datos no se borran.',style:'margin-left:8px'},'Bloques SOT visibles:'),
-      ...BL.map((b,i)=>h('label',{class:'row',style:'gap:4px'},h('input',{type:'checkbox','aria-label':'Mostrar bloque '+b.label,checked:on.has(i),onchange:e=>{
+    bar.append(h('span',{class:'lab',title:'Solo cambia lo que ves tú. Los datos no se borran.',style:'margin-left:8px'},'Revisiones por semana:'),
+      ...BL.map((b,i)=>h('label',{class:'row',style:'gap:4px'},h('input',{type:'checkbox','aria-label':'Mostrar bloque '+b.label,title:'Mostrar u ocultar SOT / TICKET / ID / FECHA de la semana '+b.label,checked:on.has(i),onchange:e=>{
         if(e.target.checked)on.add(i);else{on.delete(i);for(const k of b.keys)delete S.colF[k];}
         try{localStorage.setItem(blkKey(sh),JSON.stringify([...on]));}catch(x){}
-        S.sort=(S.sort&&b.keys.includes(S.sort.key)&&!e.target.checked)?null:S.sort;renderTable();}}),b.label)));}
+        S.sort=(S.sort&&b.keys.includes(S.sort.key)&&!e.target.checked)?null:S.sort;renderTable();}}),'Sem '+b.label)));}
   const acts=h('div',{class:'bar'});
-  const W=canW(sh);
+  const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
   if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
-  if(W)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
-  if(W)acts.append(h('button',{class:'btn',onclick:()=>openImport(sh)},'Importar / pegar desde Excel'));
-  if(W)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
+  if(W&&!simple)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
+  if(W&&!simple)acts.append(h('button',{class:'btn',onclick:()=>openImport(sh)},'Importar / pegar desde Excel'));
+  if(W&&!simple)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
   if((S.isAdmin||S.role==='editor')&&sh.batchOf)acts.append(h('button',{class:'btn primary',onclick:()=>openPass(sh)},'Pasar al historial →'));
   if(master&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openDotSync},'Actualizar dotación desde archivo'));
   if(canS(sh))acts.append(h('button',{class:'btn',onclick:()=>openColumns(sh)},'Columnas'));
+  if(S.isAdmin&&!master&&!sh.batchOf&&!sh.feedback&&sh.link&&!blocksOf(sh))acts.append(h('button',{class:'btn',onclick:()=>{if(addSotBlocks(sh)){S.config&&saveConfig();S.shellKey='';toast('Se agregaron las 5 semanas de revisión.');}}},'Agregar semanas SOT'));
   if(S.isAdmin&&sh.columns.some(c=>c.list))acts.append(h('button',{class:'btn',onclick:openMotivos},'Opciones de motivo'));
   if(canS(sh)&&!master)acts.append(h('button',{class:'btn danger',onclick:()=>deleteSheet(sh)},'Eliminar hoja'));
   if(S.downloads)acts.append(h('button',{class:'btn',onclick:()=>exportSheets([sh])},'Descargar Excel'));
@@ -479,8 +485,13 @@ function blocksOf(sh){
     if(c.type==='calc'||c.derived){if(cur&&c.type==='calc')cur=null;continue;}
     const m=BLK_START.exec(strip(c.label).replace(/\s+/g,' '));
     if(m){cur={label:(m[2]||String(blocks.length+1)).toUpperCase(),keys:[c.key]};blocks.push(cur);}
-    else if(cur)cur.keys.push(c.key);}
+    else if(cur&&/^(TICKET|ID\s*SOT|FECHA\s*SOT)/i.test(strip(c.label)))cur.keys.push(c.key);
+    else cur=null;}
   return blocks.length>=2?blocks:null;}
+const AUTO_REV={key:'_rev',label:'REVISIÓN',auto:'rev'};
+/* Un bloque está habilitado para una fila si se marcó su casilla de revisión o si ya tiene datos. */
+const blkHasData=(r,b)=>b.keys.some(k=>String(r[k]??'').trim()!=='');
+const revOn=(r,b,i)=>(Array.isArray(r._rv)&&r._rv.includes(i))||blkHasData(r,b);
 const blkKey=sh=>'ba_blk_'+(S.uid||'u')+'_'+sh.id;
 function blkOn(sh){
   if(!S.blk)S.blk={};
@@ -545,6 +556,7 @@ function renderTable(){
   const thead=buildHead(sh,cols,recs,master,fbi);
 
   const tbody=h('tbody');
+  const BL=blocksOf(sh),BM=new Map();if(BL)BL.forEach((b,i)=>b.keys.forEach(k=>BM.set(k,i)));
   for(const {r,p} of slice){
     const tr=h('tr',{class:(S.sel.has(r._id)?'on ':'')+(S.flash===r._id?'flash':'')});
     tr.append(h('td',{class:'chk'},h('input',{type:'checkbox','aria-label':'Seleccionar fila',checked:S.sel.has(r._id),onchange:e=>{e.target.checked?S.sel.add(r._id):S.sel.delete(r._id);tr.classList.toggle('on',e.target.checked);updateSel(sh,recs);}})));
@@ -552,13 +564,16 @@ function renderTable(){
       tr.append(h('td',null,p?h('span',{class:'pill ok',title:p.nombre||''},'✓'):h('span',{class:'pill warn',title:'No se encontró en Asesores. Revisa el DNI o usuario.'},has?'Sin enlace':'—')));}
     for(const c of cols){
       const v=cellValue(sh,r,c,p,fbi);
-      const editable=canRow(sh,r)&&!c.derived&&!c.auto&&c.type!=='calc';
+      const bi=BM.get(c.key);const bOff=bi!==undefined&&!revOn(r,BL[bi],bi);
+      const editable=canRow(sh,r)&&!c.derived&&!c.auto&&c.type!=='calc'&&!bOff;
       let content=v;
+      if(c.auto==='rev'&&BL)content=h('div',{class:'row',style:'gap:8px;flex-wrap:nowrap'},BL.map((b,i)=>h('label',{style:'display:inline-flex;align-items:center;gap:3px;font-size:12px;width:auto',title:'Revisión '+b.label+(blkHasData(r,b)?' (ya tiene datos)':'')},
+        h('input',{type:'checkbox',style:'width:15px;min-width:0;height:15px;margin:0;padding:0','aria-label':'Revisión '+b.label,checked:revOn(r,b,i),disabled:!canRow(sh,r)||blkHasData(r,b),onchange:e=>toggleRev(sh,r,i,e.target.checked)}),b.label)));
       if(c.type==='date')content=fmtDate(String(v));
       if(c.auto==='al'&&v)content=h('span',{class:'pill '+(String(v).startsWith('CRÍT')?'bad':String(v).startsWith('REINC')?'warn':String(v).startsWith('DUPL')?'mute':'ok')},v);
       if(c.auto==='reg'&&v)content=h('span',{class:'pill '+(v==='OK'?'ok':'mute')},v);
       if(c.auto==='mes'&&v)content=fmtMes(v);
-      const td=h('td',{class:[c.derived?'der':'',editable?'ed':'',c.type==='long'?'long':'',((c.role&&c.role!=='name')||/^(SOT|ID|TICKET|DNI)/.test(strip(c.label)))?'mono':'',c.type==='number'||c.type==='calc'?'num':''].join(' '),title:c.type==='long'?String(v):(c.derived?'Se completa desde Asesores':'')},content);
+      const td=h('td',{class:[c.derived?'der':'',editable?'ed':'',bOff?'dis':'',c.auto==='rev'?'revc':'',c.type==='long'?'long':'',((c.role&&c.role!=='name')||/^(SOT|ID|TICKET|DNI)/.test(strip(c.label)))?'mono':'',c.type==='number'||c.type==='calc'?'num':''].join(' '),title:c.type==='long'?String(v):(c.derived?'Se completa desde Asesores':'')},content);
       if(editable)td.addEventListener('click',()=>startEdit(td,sh,r,c));
       tr.append(td);}
     tbody.append(tr);}
@@ -569,6 +584,10 @@ function renderTable(){
   updateSel(sh,recs);
   if(S.flash){const id=S.flash;setTimeout(()=>{if(S.flash===id)S.flash=null;},2200);}
 }
+function toggleRev(sh,r,i,on){
+  const a=new Set(Array.isArray(r._rv)?r._rv:[]);if(on)a.add(i);else a.delete(i);r._rv=[...a].sort();stamp(r);
+  if(on){const s2=blkOn(sh);if(!s2.has(i)){s2.add(i);try{localStorage.setItem(blkKey(sh),JSON.stringify([...s2]));}catch(e){}}}
+  persist(sh.id);renderTable();}
 function updateSel(sh,recs){
   const ids=[...S.sel].filter(id=>(S.data[sh.id]||[]).some(r=>r._id===id));S.sel=new Set(ids);
   const bar=S.ui.selbar;bar.classList.toggle('on',ids.length>0);bar.replaceChildren();
@@ -577,7 +596,7 @@ function updateSel(sh,recs){
   const master=sh.kind==='master';
   const rowsSel=(S.data[sh.id]||[]).filter(r=>ids.includes(r._id));const mine=rowsSel.filter(r=>canRow(sh,r));
   if(mine.length){
-    bar.append(h('button',{class:'btn sm',onclick:()=>openBulk(sh)},'Edición masiva'),
+    bar.append(...[(S.isAdmin||!isCollab(sh)||sh.multi)?h('button',{class:'btn sm',onclick:()=>openBulk(sh)},'Edición masiva'):null].filter(Boolean),
       h('button',{class:'btn sm danger',onclick:async()=>{const n=mine.length;if(await confirmBox('¿Eliminar '+n+' fila(s) de «'+sh.name+'»?'+(n<ids.length?' (Las otras '+(ids.length-n)+' no son tuyas y no se tocan.)':'')+' Esta acción no se puede deshacer.','Eliminar',true)){const set=new Set(mine.map(r=>r._id));S.data[sh.id]=(S.data[sh.id]||[]).filter(r=>!set.has(r._id));S.sel=new Set();persist(sh.id,true);renderTable();toast('Se eliminaron '+n+' filas.');}}},'Eliminar'));}
   if(sh.batchOf&&(S.isAdmin||S.role==='editor'))bar.append(h('button',{class:'btn sm primary',onclick:()=>openPass(sh,ids)},'Pasar al historial'+(S.isAdmin?'':' (solo las tuyas)')));
   if(sh.feedback&&S.isAdmin&&sheets().some(x=>x.batchOf===sh.id))bar.append(h('button',{class:'btn sm',onclick:()=>openReturn(sh,ids)},'Devolver a Feedback'));
@@ -895,10 +914,17 @@ async function deleteSheet(sh){
   if(S.isAdmin&&STD_SHEETS.some(x=>x.id===sh.id)){ensureCfg();S.config.removed=(S.config.removed||[]).concat(sh.id);}
   ensureTab();await saveConfig();toast('Hoja eliminada.');}
 /* Hojas estándar (Historial Feedback y Feedback): el administrador siempre las tiene, salvo que las elimine a propósito. */
+/* Bloques de revisión semanal: por semana (1 a 5) SOT SEM / TICKET / ID SOT / FECHA SOT. */
+function sotBlockCols(){const out=[];for(let n=1;n<=5;n++){out.push({key:'sot_s'+n,label:'SOT SEM '+n,type:'text'},{key:'sot_t'+n,label:'TICKET '+n,type:'text'},{key:'sot_i'+n,label:'ID SOT '+n,type:'text'},{key:'sot_f'+n,label:'FECHA SOT '+n,type:'date'});}return out;}
+function addSotBlocks(sh){
+  if(blocksOf(sh))return false;const have=new Set(sh.columns.map(c=>c.key));
+  const add=sotBlockCols().filter(c=>!have.has(c.key));const i=sh.columns.findIndex(c=>c.key==='obs');
+  if(i>=0)sh.columns.splice(i,0,...add);else sh.columns.push(...add);return true;}
 /* Control, Feedback e Historial Feedback son colaborativas: los editores agregan filas y solo modifican las suyas. */
 function ensureCollab(){
   if(!S.isAdmin||S.mem||!S.config||S.collabDone)return;S.collabDone=true;let ch=false;
   for(const sh of S.config.sheets)if(sh.collab===undefined&&isCollab(sh)){sh.collab=true;ch=true;}
+  for(const sh of S.config.sheets)if(sh.kind!=='master'&&!sh.owner&&nrm(sh.name)==='control'&&!sh.sotDone){sh.sotDone=true;if(addSotBlocks(sh))ch=true;}
   if(ch)saveConfig();}
 function ensureStd(){
   if(!S.isAdmin||S.mem||!S.config||S.stdDone)return;S.stdDone=true;
