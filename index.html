@@ -228,7 +228,8 @@ const dlFor=(c,id)=>{const o=optList(c);return o?h('datalist',{id},o.map(x=>h('o
 const optErr=c=>'«'+c.label+'»: elige una de las opciones de la lista. Si falta una, pídele al administrador que la agregue.';
 const openPicker=i=>{try{if(i.showPicker)i.showPicker();}catch(e){}};
 /* Permisos por hoja: el admin edita todo; un editor solo sus propias hojas; «Asesores» y las hojas compartidas son de solo lectura para editores. */
-const isCollab=sh=>!!sh&&!!sh.collab&&!sh.owner&&sh.kind!=='master';
+const COLLAB_IDS=['control','feedback_lote','feedback'];
+const isCollab=sh=>!!sh&&!sh.owner&&sh.kind!=='master'&&(sh.collab===undefined?COLLAB_IDS.includes(sh.id):!!sh.collab);
 const canS=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&!!sh.owner&&sh.owner===S.uid));
 /* canW: puede agregar filas. canRow: puede modificar esa fila. En hojas colaborativas (Control, Feedback) el editor agrega y solo modifica lo que subió él. */
 const canW=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback))));
@@ -507,9 +508,9 @@ function renderTable(){
   const total=(S.data[sh.id]||[]).length;
   const pages=Math.max(1,Math.ceil(recs.length/PAGE));if(S.page>pages)S.page=pages;if(S.page<1)S.page=1;
   const start=(S.page-1)*PAGE,slice=recs.slice(start,start+PAGE);
-  S.ui.count.replaceChildren((recs.length===total?total+' filas':recs.length+' de '+total+' filas'),
+  S.ui.count.replaceChildren(...[(recs.length===total?total+' filas':recs.length+' de '+total+' filas'),
     nFilt()?h('span',{class:'pill info',style:'margin-left:8px',title:'Los filtros de columna son solo una vista tuya: no cambian los datos ni lo que ven los demás.'},'Filtros activos: '+nFilt()+' · solo tú los ves'):null,
-    nFilt()?h('button',{class:'btn sm',style:'margin-left:6px',onclick:()=>{S.colF={};S.focusF='';S.page=1;renderTable();}},'Quitar filtros'):null);
+    nFilt()?h('button',{class:'btn sm',style:'margin-left:6px',onclick:()=>{S.colF={};S.focusF='';S.page=1;renderTable();}},'Quitar filtros'):null].filter(Boolean));
   const keep={l:S.ui.tbl.scrollLeft,t:S.ui.tbl.scrollTop};
   if(!total){S.ui.tbl.replaceChildren(h('div',{class:'empty'},h('h3',null,'Esta hoja está vacía'),
     h('p',null,master?'Carga la lista de asesores desde tu archivo de dotación.':'Agrega asesores o pega las filas desde Excel.'),
