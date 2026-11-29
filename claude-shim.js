@@ -84,6 +84,8 @@
 
   const mapErr = e => { const c = e && e.code; const code = c === "permission-denied" ? "invalid_argument" : c === "resource-exhausted" ? "quota_exceeded" : c === "unavailable" ? "unavailable" : "unknown"; return Object.assign(new Error(e && e.message), { code }); };
   const snapDoc = s => ({ id: s.id, exists: s.exists, data: () => (s.exists ? s.data() : undefined) });
+  // Los editores solo leen las hojas compartidas (owner = 'shared') y las suyas; el administrador lee todo.
+  let SES = null;
   const db = {
     doc(path) {
       const r = fs.doc(path);
@@ -94,10 +96,20 @@
       };
     },
     collection(c) {
-      const r = fs.collection(c);
+      const base = fs.collection(c);
       return {
         doc: id => db.doc(c + "/" + id),
-        onSnapshot: (next, err) => r.onSnapshot(s => next({ docs: s.docs.map(snapDoc) }), e => err && err(mapErr(e)))
+        onSnapshot: (next, err) => {
+          // Editores y lectores: leen lo público (hojas compartidas y colaborativas) y lo suyo. El administrador lee todo.
+          if (c === "chunks" && SES && SES.rol !== "admin") {
+            const A = new Map(), B = new Map();
+            const fire = () => next({ docs: [...new Map([...A, ...B]).values()] });
+            const u1 = base.where("pub", "==", true).onSnapshot(s => { A.clear(); s.docs.forEach(d => A.set(d.id, snapDoc(d))); fire(); }, e => err && err(mapErr(e)));
+            const u2 = base.where("owner", "==", SES.uid).onSnapshot(s => { B.clear(); s.docs.forEach(d => B.set(d.id, snapDoc(d))); fire(); }, e => err && err(mapErr(e)));
+            return () => { u1(); u2(); };
+          }
+          return base.onSnapshot(s => next({ docs: s.docs.map(snapDoc) }), e => err && err(mapErr(e)));
+        }
       };
     }
   };
@@ -138,6 +150,17 @@
     async setRole(uid, rol) { await fs.doc("usuarios/" + uid).update({ rol }); }
   });
 
+  // Una sola vez por sesión de administrador: marca como «shared» los datos antiguos que aún no tienen dueño.
+  let migrated = null;
+  const migrate = s => {
+    if (s.rol !== "admin") return Promise.resolve();
+    if (!migrated) migrated = fs.collection("chunks").get().then(q => {
+      const old = q.docs.filter(d => { const x = d.data(); return !x.owner || x.pub === undefined; });
+      return Promise.all(old.map(d => { const o = d.data().owner || "shared"; return d.ref.update({ owner: o, pub: o === "shared" }); }));
+    }).catch(() => {});
+    return migrated;
+  };
+
   const downloads = {
     save: async ({ filename, data }) => {
       const blob = data instanceof Blob ? data : new Blob([data]);
@@ -152,7 +175,8 @@
     use: async name => {
       if (name === "downloads") return downloads;
       const s = await session;
-      if (name === "db") return db;
+      SES = s;
+      if (name === "db") { await migrate(s); return db; }
       if (name === "user") return mkUser(s);
       if (name === "auth") return mkAuth(s);
       if (name === "users") return s.rol === "admin" ? mkUsers(s) : null;
