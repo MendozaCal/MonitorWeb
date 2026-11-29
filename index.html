@@ -215,7 +215,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=9;
+const PAGE=100;const APP_V=10;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -575,6 +575,7 @@ function renderTable(){
       if(c.auto==='mes'&&v)content=fmtMes(v);
       const td=h('td',{class:[c.derived?'der':'',editable?'ed':'',bOff?'dis':'',c.auto==='rev'?'revc':'',c.type==='long'?'long':'',((c.role&&c.role!=='name')||/^(SOT|ID|TICKET|DNI)/.test(strip(c.label)))?'mono':'',c.type==='number'||c.type==='calc'?'num':''].join(' '),title:c.type==='long'?String(v):(c.derived?'Se completa desde Asesores':'')},content);
       if(editable)td.addEventListener('click',()=>startEdit(td,sh,r,c));
+      else if(!c.derived&&!c.auto&&c.type!=='calc'&&canW(sh)&&!canRow(sh,r)){td.title='Fila subida por '+(upName(r)||'otra persona')+': solo ella o el administrador pueden modificarla.';td.addEventListener('click',()=>toast('🔒 Esta fila la subió '+(upName(r)||'otra persona')+'. Solo esa persona o el administrador pueden modificarla. Agrega tus propios asesores con «+ Agregar asesores».','err'));}
       tr.append(td);}
     tbody.append(tr);}
   S.ui.tbl.replaceChildren(h('table',null,thead,tbody));restoreFocus();
