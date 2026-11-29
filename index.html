@@ -215,7 +215,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=8;
+const PAGE=100;const APP_V=9;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -278,7 +278,7 @@ const AUTO_FB=[{key:'_mes',label:'MES',auto:'mes'},{key:'_reg',label:'REGISTRO',
 const AUTO_MOD={key:'_mod',label:'MODIFICADO',auto:'mod'};
 const AUTO_UP={key:'_up',label:'SUBIDO POR',auto:'up'};
 const colsFor=sh=>{let c=(sh.feedback||sh.batchOf)?sh.columns.concat(AUTO_FB):sh.columns;
-  {const B=blocksOf(sh);if(B){const ix=c.findIndex(x=>x.key===B[0].keys[0]);if(ix>=0){c=c.slice();c.splice(ix,0,AUTO_REV);}}}if(isCollab(sh))c=c.concat([AUTO_UP]);return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
+if(isCollab(sh))c=c.concat([AUTO_UP]);return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
 const fmtStamp=t=>{if(!t)return '';const d=new Date(t);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
 const stamp=r=>{if(S.me){if(!r._o)r._o=S.isAdmin?'shared':S.uid;const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;}r._by=S.me;r._at=t;}return r;};
 const qualOf=r=>r._cby||r._by||'';
@@ -564,7 +564,7 @@ function renderTable(){
       tr.append(h('td',null,p?h('span',{class:'pill ok',title:p.nombre||''},'✓'):h('span',{class:'pill warn',title:'No se encontró en Asesores. Revisa el DNI o usuario.'},has?'Sin enlace':'—')));}
     for(const c of cols){
       const v=cellValue(sh,r,c,p,fbi);
-      const bi=BM.get(c.key);const bOff=bi!==undefined&&!revOn(r,BL[bi],bi);
+      const bi=BM.get(c.key);const bOff=false;
       const editable=canRow(sh,r)&&!c.derived&&!c.auto&&c.type!=='calc'&&!bOff;
       let content=v;
       if(c.auto==='rev'&&BL)content=h('div',{class:'row',style:'gap:8px;flex-wrap:nowrap'},BL.map((b,i)=>h('label',{style:'display:inline-flex;align-items:center;gap:3px;font-size:12px;width:auto',title:'Revisión '+b.label+(blkHasData(r,b)?' (ya tiene datos)':'')},
