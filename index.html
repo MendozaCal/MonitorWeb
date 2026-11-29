@@ -222,7 +222,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=12;
+const PAGE=100;const APP_V=14;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -478,9 +478,10 @@ function buildShell(sh){
   const acts=h('div',{class:'bar'});
   const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
   if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
-  if(W&&!simple)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
-  if(W&&!simple)acts.append(h('button',{class:'btn',onclick:()=>openImport(sh)},'Importar / pegar desde Excel'));
-  if(W&&!simple)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
+  const pasteOnly=!!sh.batchOf;
+  if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
+  if(W&&!simple)acts.append(h('button',{class:pasteOnly?'btn primary':'btn',onclick:()=>openImport(sh)},pasteOnly?'Pegar desde Excel':'Importar / pegar desde Excel'));
+  if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
   if((S.isAdmin||S.role==='editor')&&sh.batchOf)acts.append(h('button',{class:'btn primary',onclick:()=>openPass(sh)},'Pasar al historial →'));
   if(master&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openDotSync},'Actualizar dotación desde archivo'));
   if(canS(sh))acts.append(h('button',{class:'btn',onclick:()=>openColumns(sh)},'Columnas'));
@@ -621,7 +622,7 @@ function updateSel(sh,recs){
   const master=sh.kind==='master';
   const rowsSel=(S.data[sh.id]||[]).filter(r=>ids.includes(r._id));const mine=rowsSel.filter(r=>canRow(sh,r));
   if(mine.length){
-    bar.append(...[(S.isAdmin||!isCollab(sh)||sh.multi)?h('button',{class:'btn sm',onclick:()=>openBulk(sh)},'Edición masiva'):null].filter(Boolean),
+    bar.append(...[((S.isAdmin||!isCollab(sh)||sh.multi)&&!sh.batchOf)?h('button',{class:'btn sm',onclick:()=>openBulk(sh)},'Edición masiva'):null].filter(Boolean),
       h('button',{class:'btn sm danger',onclick:async()=>{const n=mine.length;if(await confirmBox('¿Eliminar '+n+' fila(s) de «'+sh.name+'»?'+(n<ids.length?' (Las otras '+(ids.length-n)+' no son tuyas y no se tocan.)':'')+' Esta acción no se puede deshacer.','Eliminar',true)){const set=new Set(mine.map(r=>r._id));S.data[sh.id]=(S.data[sh.id]||[]).filter(r=>!set.has(r._id));S.sel=new Set();persist(sh.id,true);renderTable();toast('Se eliminaron '+n+' filas.');}}},'Eliminar'));}
   if(sh.batchOf&&(S.isAdmin||S.role==='editor'))bar.append(h('button',{class:'btn sm primary',onclick:()=>openPass(sh,ids)},'Pasar al historial'+(S.isAdmin?'':' (solo las tuyas)')));
   if(sh.feedback&&S.isAdmin&&sheets().some(x=>x.batchOf===sh.id))bar.append(h('button',{class:'btn sm',onclick:()=>openReturn(sh,ids)},'Devolver a Feedback'));
@@ -708,7 +709,9 @@ function autoMap(headers,sh){
     if(t)used.add(t);out.push(t);}
   return out;}
 function openImport(sh){
-  const st={stage:1,sheets:null,si:0,hr:0,map:[],mode:sh.multi?'add':'upsert',clear:false,plan:null,text:''};
+  const st={stage:1,sheets:null,si:0,hr:0,map:[],mode:sh.multi?'add':'upsert',clear:false,plan:null,text:'',assign:'',eds:[]};
+  const needAssign=S.isAdmin&&!!sh.batchOf;
+  if(needAssign&&S.users){S.users.list().then(l=>{st.eds=(l||[]).filter(u=>u.rol==='editor');if(st.stage===2)paint();}).catch(()=>{});}
   const m=modal({title:'Importar a «'+(sh.kind==='master'?'Asesores':sh.name)+'»',wide:true,sub:'Pega las filas desde Excel o sube el archivo. Antes de guardar verás un resumen de lo que va a cambiar.',body:''});
   const targets=colTargets(sh);
   const tOpts=(sel)=>[h('option',{value:''},'— ignorar —'),...targets.map(c=>h('option',{value:c.key,selected:sel===c.key},c.label)),
@@ -731,10 +734,14 @@ function openImport(sh){
         ...(sh.multi?[['add','Agregar como registros nuevos (se omiten los duplicados exactos)']]:[['upsert','Actualizar los asesores que ya están y agregar los nuevos'],['add','Solo agregar los nuevos'],['update','Solo actualizar los que ya están']])
           .map(([v,l])=>h('label',{class:'opt'},h('input',{type:'radio',name:'mode',checked:st.mode===v,onchange:()=>{st.mode=v;}}),l)),
         sh.multi?null:h('label',{class:'opt'},h('input',{type:'checkbox',checked:st.clear,onchange:e=>{st.clear=e.target.checked;}}),'Las celdas vacías del Excel borran el dato actual (normalmente no)'));
-      m.setBody(ctrl,h('p',{class:'hint'},'Revisa a qué columna va cada dato. Las columnas enlazadas (nombre, coordinador, piso…) no se importan: salen de Asesores. Si tu archivo trae DNI o usuario, úsalo para identificar al asesor.'),
+      const asg=needAssign?h('div',{class:'field',style:'background:var(--warn-bg);padding:10px;border-radius:8px'},h('label',{for:'selAsg'},'¿A qué editor le pertenecen estas filas?'),
+        h('select',{id:'selAsg',onchange:e=>{st.assign=e.target.value;}},[h('option',{value:''},st.eds.length?'— elige un editor —':'(no hay editores o cargando…)'),...st.eds.map(u=>h('option',{value:u.uid,selected:st.assign===u.uid},(u.nombre||u.usuario)+' ('+u.usuario+')'))]),
+        h('span',{class:'hint'},'Las filas aparecerán como suyas en su hoja Feedback y él podrá pasarlas al historial.')):null;
+      m.setBody(ctrl,asg,h('p',{class:'hint'},'Revisa a qué columna va cada dato. Las columnas enlazadas (nombre, coordinador, piso…) no se importan: salen de Asesores. Si tu archivo trae DNI o usuario, úsalo para identificar al asesor.'),
         h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,h('th',null,'Columna del archivo'),h('th',null,'Ejemplo'),h('th',null,'Va a'))),h('tbody',null,rows))),modeBox);
       m.setActions([{label:'Atrás',onClick:()=>{st.stage=1;paint();}},{label:'Ver resumen',primary:true,onClick:()=>{
         if(!st.map.some(Boolean)){toast('Elige al menos una columna destino.','err');return;}
+        if(needAssign&&!st.assign){toast('Elige el editor al que pertenecerán las filas.','err');return;}
         st.plan=planImport(sh,s,st);st.stage=3;paint();}}]);
     }else{
       const p=st.plan;
@@ -749,10 +756,11 @@ function openImport(sh){
         (p.adds.length>40||p.updates.length>40)?h('p',{class:'hint'},'Se muestran los primeros 40 de cada tipo.'):null);
       m.setActions([{label:'Atrás',onClick:()=>{st.stage=2;paint();}},{label:'Aplicar cambios',primary:true,disabled:!p.adds.length&&!p.updates.length,onClick:()=>{
         const rows=S.data[sh.id]||(S.data[sh.id]=[]);
-        for(const a of p.adds)rows.push(stamp(fixMot(sh,a.row)));
+        const asgU=needAssign?st.eds.find(u=>u.uid===st.assign):null;
+        for(const a of p.adds){const r=fixMot(sh,a.row);if(asgU){r._o=asgU.uid;r._cby=asgU.nombre||asgU.usuario;r._cat=new Date().toISOString();}rows.push(stamp(r));}
         let skN=0;for(const u of p.updates){if(!canRow(sh,u.row)){skN++;continue;}for(const c of u.changes){if(c.nv==='')delete u.row[c.key];else u.row[c.key]=c.nv;}fixMot(sh,u.row);stamp(u.row);}
         persist(sh.id,true);S.page=Math.max(1,Math.ceil(rows.length/PAGE));m.close();refresh();
-        toast('Listo: '+p.adds.length+' agregados, '+(p.updates.length-skN)+' actualizados.'+(skN?' ⚠ '+skN+' ya existían y los subió otra persona: no se modificaron.':''),skN?'err':undefined);}}]);
+        toast('Listo: '+p.adds.length+' agregados'+(asgU?' a '+(asgU.nombre||asgU.usuario):'')+', '+(p.updates.length-skN)+' actualizados.'+(skN?' ⚠ '+skN+' ya existían y los subió otra persona: no se modificaron.':''),skN?'err':undefined);}}]);
     }}
   function gotoMap(keepHr){const s=src();if(!keepHr)st.si=Math.min(st.si,st.sheets.length-1);
     const labels=new Set(targets.map(c=>strip(c.label)));
