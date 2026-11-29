@@ -2,6 +2,7 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
+  window.SHIM_VERSION = 4;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
@@ -102,11 +103,12 @@
         onSnapshot: (next, err) => {
           // Editores y lectores: leen lo público (hojas compartidas y colaborativas) y lo suyo. El administrador lee todo.
           if (c === "chunks" && SES && SES.rol !== "admin") {
-            const A = new Map(), B = new Map();
-            const fire = () => next({ docs: [...new Map([...A, ...B]).values()] });
+            const A = new Map(), B = new Map(), C = new Map();
+            const fire = () => next({ docs: [...new Map([...C, ...A, ...B]).values()] });
+            const u0 = base.where("owner", "==", "shared").onSnapshot(s => { C.clear(); s.docs.forEach(d => C.set(d.id, snapDoc(d))); fire(); }, e => err && err(mapErr(e)));
             const u1 = base.where("pub", "==", true).onSnapshot(s => { A.clear(); s.docs.forEach(d => A.set(d.id, snapDoc(d))); fire(); }, e => err && err(mapErr(e)));
             const u2 = base.where("owner", "==", SES.uid).onSnapshot(s => { B.clear(); s.docs.forEach(d => B.set(d.id, snapDoc(d))); fire(); }, e => err && err(mapErr(e)));
-            return () => { u1(); u2(); };
+            return () => { u0(); u1(); u2(); };
           }
           return base.onSnapshot(s => next({ docs: s.docs.map(snapDoc) }), e => err && err(mapErr(e)));
         }
