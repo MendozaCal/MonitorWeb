@@ -38,7 +38,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14p
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.app{max-width:1500px;margin:0 auto;display:flex;flex-direction:column;gap:12px;min-width:0}
+.app{max-width:none;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px;min-width:0}
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
 .top h1{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
 .top .right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -72,7 +72,7 @@ input[type=search]{min-width:200px}
 .sel.on{display:flex}
 .tbl{overflow:auto;max-height:calc(100vh - 290px);min-height:160px;border-top:1px solid var(--line)}
 table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:13px}
-th,td{padding:5px 9px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:top;max-width:340px}
+th,td{padding:5px 9px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:top;max-width:clamp(340px,26vw,560px)}
 th{position:sticky;top:0;background:var(--hdr);z-index:2;font-weight:600;font-size:12px;letter-spacing:.02em;white-space:nowrap;cursor:pointer;user-select:none}
 th.nosort{cursor:default}
 th .lk{color:var(--accent);font-weight:500;font-size:10.5px;margin-left:4px}
@@ -93,7 +93,7 @@ td.revc{min-width:215px;white-space:nowrap}
 
 td.dis{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--alt) 6px 12px);cursor:not-allowed}
 td.ed:hover{box-shadow:inset 0 0 0 1px var(--accent)}
-td.long{max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+td.long{max-width:clamp(420px,48vw,1100px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 td input,td textarea{width:100%;min-width:140px;padding:3px 6px}
 td.chk,th.chk{width:34px;text-align:center;padding:5px 6px}
 tr.flash td{animation:fl 2s}
@@ -223,7 +223,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=20;
+const PAGE=100;const APP_V=21;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
