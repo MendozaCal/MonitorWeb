@@ -292,7 +292,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=24;
+const PAGE=100;const APP_V=27;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -552,6 +552,7 @@ function buildShell(sh){
   const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
   if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
   const pasteOnly=!!sh.batchOf;
+  if(pasteOnly&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openFbFormCfg,title:'Configura cómo se llena el formulario desde cada fila'},'⚙️ Autollenado del formulario'));
   {const g=(sh.id==='control'||nrm(sh.name)==='control')&&!master?'control':(sh.batchOf?'feedback':'');const fl=g?getLinks().filter(x=>x.g===g):[];
     if(fl.length)acts.append(h('div',{class:'bar',style:'gap:6px;align-items:center'},h('span',{class:'hint'},'Formularios:'),...fl.map(x=>linkBtn(x))));}
   if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
@@ -634,6 +635,7 @@ function buildHead(sh,cols,recs,master,fbi){
   return h('thead',null,h('tr',null,
     h('th',{class:'chk nosort'},h('input',{type:'checkbox','aria-label':'Seleccionar todo',checked:allOn,onchange:e=>{for(const x of recs){e.target.checked?S.sel.add(x.r._id):S.sel.delete(x.r._id);}renderTable();}})),
     (sh.link&&!master)?h('th',{class:'nosort'},'Enlace'):null,
+    sh.batchOf?h('th',{class:'nosort'},'Formulario'):null,
     cols.map(c=>h('th',{onclick:()=>{S.sort=(S.sort&&S.sort.key===c.key)?(S.sort.dir===1?{key:c.key,dir:-1}:null):{key:c.key,dir:1};renderTable();},title:'Ordenar'},
       c.label,c.derived?h('span',{class:'lk'},'enlazado'):null,c.type==='calc'||c.auto?h('span',{class:'lk'},'auto'):null,S.sort&&S.sort.key===c.key?(S.sort.dir===1?' ▲':' ▼'):''))),
     h('tr',{class:'frow',hidden:!S.isAdmin&&!S.showFilt},h('th',{class:'nosort'},nFilt()?h('button',{class:'btn sm',title:'Quitar todos los filtros de columna','aria-label':'Quitar filtros',onclick:e=>{e.stopPropagation();S.colF={};S.focusF='';S.page=1;renderTable();}},'✕'):''),
@@ -652,7 +654,7 @@ function renderTable(){
     h('p',null,master?'Carga la lista de asesores desde tu archivo de dotación.':'Agrega asesores o pega las filas desde Excel.'),
     canW(sh)?h('div',{class:'bar',style:'justify-content:center'},master?h('button',{class:'btn primary',onclick:openDotSync},'Cargar dotación desde archivo'):h('button',{class:'btn primary',onclick:()=>sh.link&&!sh.multi?openQuickAdd(sh):openRowForm(sh)},'Empezar'),h('button',{class:'btn',onclick:()=>openImport(sh)},'Pegar desde Excel')):null));
     S.ui.pager.replaceChildren();updateSel(sh,recs);return;}
-  if(!recs.length){S.ui.tbl.replaceChildren(h('table',null,buildHead(sh,cols,recs,master,fbi),h('tbody',null,h('tr',null,h('td',{colspan:cols.length+2,style:'padding:24px;text-align:center'},h('b',{style:'display:block;font-size:30px'},'🔍'),'No encontré nada con esa búsqueda o esos filtros. ',nFilt()?h('button',{class:'btn sm',onclick:()=>{S.colF={};S.page=1;renderTable();}},'Quitar filtros de columna'):null)))));S.ui.pager.replaceChildren();updateSel(sh,recs);restoreFocus();return;}
+  if(!recs.length){S.ui.tbl.replaceChildren(h('table',null,buildHead(sh,cols,recs,master,fbi),h('tbody',null,h('tr',null,h('td',{colspan:cols.length+3,style:'padding:24px;text-align:center'},h('b',{style:'display:block;font-size:30px'},'🔍'),'No encontré nada con esa búsqueda o esos filtros. ',nFilt()?h('button',{class:'btn sm',onclick:()=>{S.colF={};S.page=1;renderTable();}},'Quitar filtros de columna'):null)))));S.ui.pager.replaceChildren();updateSel(sh,recs);restoreFocus();return;}
   const thead=buildHead(sh,cols,recs,master,fbi);
 
   const tbody=h('tbody');
@@ -662,6 +664,7 @@ function renderTable(){
     tr.append(h('td',{class:'chk'},h('input',{type:'checkbox','aria-label':'Seleccionar fila',checked:S.sel.has(r._id),onchange:e=>{e.target.checked?S.sel.add(r._id):S.sel.delete(r._id);tr.classList.toggle('on',e.target.checked);updateSel(sh,recs);}})));
     if(sh.link&&!master){const has=(()=>{const ro=getRoles(sh);return Object.values(ro).some(k=>String(r[k]??'')!=='');})();
       tr.append(h('td',null,p?h('span',{class:'pill ok',title:p.nombre||''},'✓'):h('span',{class:'pill warn',title:'No se encontró en Asesores. Revisa el DNI o usuario.'},has?'Sin enlace':'—')));}
+    if(sh.batchOf)tr.append(h('td',null,h('button',{class:'btn sm',title:'Abre el formulario con los datos de esta fila ya escritos',onclick:()=>openFbForm(sh,r)},'📝 Formulario')));
     for(const c of cols){
       const v=cellValue(sh,r,c,p,fbi);
       const bi=BM.get(c.key);const bOff=m2Locked(sh,r,c)&&canRow(sh,r);const mk=motKeys(sh);const needM=!!(sh.batchOf&&mk&&c.key===mk.m1&&String(r[mk.m1]??'').trim()==='');
@@ -1057,6 +1060,34 @@ function openLinks(){
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Restablecer los iniciales',onClick:()=>{list=DEFAULT_LINKS.map(x=>({...x}));paint();}},{label:'Guardar',primary:true,onClick:async()=>{
     const out=[];for(const x of list){const l=String(x.label||'').trim(),u=String(x.url||'').trim();if(!l&&!u)continue;if(!l||!okUrl(u)){toast('Cada enlace necesita nombre y una dirección que empiece con https://','err');return;}out.push({id:x.id||('l'+out.length),label:l,url:u,g:x.g||'otros'});}
     ensureCfg().links=out;m.close();await saveConfig();toast('Enlaces guardados ('+out.length+').');}}]);}
+/* ---- Formulario de Feedback con autollenado (Microsoft Forms) ---- */
+const fbFormLink=()=>{const l=getLinks().find(x=>x.g==='feedback'&&okUrl(x.url));return l?l.url:'';};
+function fbFormUrl(tpl,r){
+  const q=tpl.indexOf('?');if(q<0)return null;
+  const base=tpl.slice(0,q),parts=tpl.slice(q+1).split('&'),vals={fecha:r.fecha||'',usuario:r.usuario||'',sot:r.sot||'',obs:r.obs||''};
+  let n=0;const out=parts.map(p=>{const e=p.indexOf('=');if(e<0)return p;const k=p.slice(0,e);let v='';try{v=decodeURIComponent(p.slice(e+1).replace(/\+/g,' '));}catch(x){v=p.slice(e+1);}
+    if(!/^r[0-9a-f]+$/i.test(k))return p;
+    v=v.trim().replace(/^"([\s\S]*)"$/,'$1').replace(/^"/,'')===v.trim()?v:v;const vq=v.trim().replace(/^"|"$/g,'');const t=vq.toUpperCase().replace(/[^A-Z0-9]/g,'');let f='';
+    if(/FECHA/.test(t)||/^\d{4}-\d{2}-\d{2}$/.test(vq)||/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(vq))f='fecha';
+    else if(/USUARIO|EASESOR|ADP/.test(t))f='usuario';else if(/^SOT|IDCASO/.test(t))f='sot';else if(/OBS|FEEDBACK/.test(t))f='obs';
+    if(!f)return p;n++;const q=/^"/.test(v.trim());const val=String(vals[f]);return k+'='+encodeURIComponent(q?JSON.stringify(val):val);});
+  return n?base+'?'+out.join('&'):null;}
+function openFbForm(sh,r){
+  const tpl=(S.config&&S.config.fbForm)||'';const url=tpl?fbFormUrl(tpl,r):null;
+  if(url){window.open(url,'_blank','noopener');return;}
+  const plain=fbFormLink();
+  if(plain){window.open(plain,'_blank','noopener');toast(tpl?'El enlace de autollenado no es válido; se abrió el formulario vacío. Avisa al administrador.':'Aún no está configurado el autollenado; se abrió el formulario vacío. Avisa al administrador.','err');}
+  else toast('No hay formulario de Feedback configurado.','err');}
+function openFbFormCfg(){
+  const ta=h('textarea',{rows:5,placeholder:'https://forms.office.com/Pages/ResponsePage.aspx?id=…&r1234…=FECHA&r5678…=USUARIO&…',style:'font-family:var(--mono);font-size:12px'});ta.value=(S.config&&S.config.fbForm)||'';
+  const m=modal({title:'Autollenado del formulario de Feedback',sub:'Pega aquí el enlace «previamente rellenado» de tu formulario.',wide:true,body:''});
+  m.setBody(h('ol',{class:'hint',style:'margin:0 0 10px 18px;line-height:1.6'},
+    h('li',null,'Abre el formulario en Microsoft Forms como editor → menú ⋯ → «Obtener dirección URL previamente rellenada».'),
+    h('li',null,'En cada pregunta escribe: la fecha de evaluación → cualquier fecha; Usuario E del ADP → USUARIO; Sot - ID Caso Monitoreada → SOT; Observación Feedback → OBS.'),
+    h('li',null,'Pulsa «Obtener vínculo previamente rellenado», copia el enlace y pégalo aquí.')),ta,h('p',{class:'hint',id:'fbTest'},''));
+  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Probar con la 1.ª fila',onClick:()=>{const r=(S.data[sh_fb().id]||[])[0]||{fecha:'2026-01-15',usuario:'E000001',sot:'12345',obs:'Prueba'};const u=fbFormUrl(ta.value.trim(),r);if(u){window.open(u,'_blank','noopener');}else toast('No encontré los campos USUARIO / SOT / OBS / fecha en ese enlace.','err');}},
+    {label:'Guardar',primary:true,onClick:async()=>{const v=ta.value.trim();if(v&&(!okUrl(v)||!fbFormUrl(v,{}))){toast('El enlace debe ser el «previamente rellenado» (con r… = USUARIO, SOT, OBS y una fecha).','err');return;}ensureCfg().fbForm=v;m.close();await saveConfig();toast(v?'Autollenado guardado.':'Autollenado quitado.');}}]);}
+const sh_fb=()=>S.config.sheets.find(x=>x.batchOf)||{id:'feedback_lote'};
 function goSheet(sh){if(!sh)return false;setTab(sh.id);return true;}
 function renderHome(){
   const main=$('#main');
@@ -1480,7 +1511,7 @@ async function restoreFrom(file,m){
   if(!(await confirmBox('Vas a reemplazar TODA la información actual por el respaldo del '+String(obj.fecha||'').slice(0,10)+' ('+lines.join(' · ')+'). Los cambios posteriores a esa fecha se perderán. ¿Continuar?','Restaurar',true)))return;
   const old=sheets().slice();
   const rv=((cfg().rev)||0)+1;for(const k of Object.keys(S.ucfg))S.ucfg[k].sheets=[];
-  S.config={sheets:obj.config.sheets.filter(x=>!x.owner),rev:rv,removed:obj.config.removed||[],links:obj.config.links};
+  S.config={sheets:obj.config.sheets.filter(x=>!x.owner),rev:rv,removed:obj.config.removed||[],links:obj.config.links,fbForm:obj.config.fbForm};
   for(const x of obj.config.sheets.filter(x=>x.owner)){(S.ucfg[x.owner]||(S.ucfg[x.owner]={sheets:[],rev:0})).sheets.push(x);}
   for(const sh of obj.config.sheets){S.data[sh.id]=obj.data[sh.id]||[];persist(sh.id,true);}
   if(!S.mem)for(const sh of old){if(obj.config.sheets.some(x=>x.id===sh.id))continue;delSheetDocs(sh);delete S.data[sh.id];}
