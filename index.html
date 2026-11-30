@@ -223,12 +223,13 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=18;
+const PAGE=100;const APP_V=20;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
 const sheets=()=>{const a=cfg().sheets.slice();for(const k of Object.keys(S.ucfg))for(const x of (S.ucfg[k].sheets||[])){x.owner=k;a.push(x);}
   for(const x of a){const hs=x.feedback?x:x.batchOf?a.find(y=>y.id===x.batchOf):null;if(!hs||!hs.feedback)continue;const ks=[hs.feedback.m1,hs.feedback.m2];for(const c of x.columns)if(ks.includes(c.key)&&!c.list)c.list='motivos';}
+  for(const x of a)if(typeof fbHdr==='function'&&fbHdr(x))S.hdrCh=true;
   return a;};
 const DEFAULT_MOTIVOS=['SPEECH','SIN VERIFICACIÓN EN SGA','REGISTRO INCORRECTO EN SGA','VARIOS','SIN PLANTILLA EN TOA','TRANSACCIÓN SIN AUTORIZACIÓN DEL CLIENTE','VALIDACIÓN DE TITULARIDAD','REPROGRAMACIÓN A FRANJA INCORRECTA','RECHAZO INCORRECTO ODN','SIN DESCARTES DE ESTADO POR SERVICIO','SIN VERIFICACIÓN INCÓGNITO','SIN VERIFICACIÓN ACS','SIN REGISTRO EN SGA','CANTIDAD DE LLAMADAS','DOMINIO DE LLAMADA','REVISIÓN ODN'];
 /* Columnas con lista cerrada de opciones (Motivo y Motivo 2 del Feedback). El administrador edita la lista. */
@@ -1024,6 +1025,17 @@ function openMotivos(){
 
 /* ---- Eliminar hoja ---- */
 const STD_SHEETS=[{"id": "feedback", "name": "Historial Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "feedback": {"sot": "sot", "user": "usuario", "date": "fecha", "m1": "motivo", "m2": "motivo2"}, "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}, {"id": "feedback_lote", "name": "Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "batchOf": "feedback", "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}];
+/* Encabezados de Feedback / Historial iguales a los del Excel de calidad. */
+function fbHdr(sh){
+  if(!sh||sh.kind==='master'||sh.owner||!(sh.feedback||sh.batchOf)||sh.hdrV>=2)return false;
+  const L={sot:'SOT',ticket:'N° DE TICKET',usuario:'E Asesor',d_nombre:'Apellidos y Nombres',fecha:'FECHA DE EVALUACIÓN',obs:'Detalle de gestión (Observaciones)'};
+  const by=Object.fromEntries(sh.columns.map(c=>[c.key,c]));
+  for(const k in L)if(by[k])by[k].label=L[k];
+  if(!by.dni)by.dni={key:'dni',label:'DNI Asesor',type:'text',role:'doc'};
+  const first=['sot','ticket','usuario','dni','d_nombre','fecha','obs'].map(k=>by[k]).filter(Boolean);
+  const rest=sh.columns.filter(c=>!first.includes(c)&&c.key!=='d_piso'&&c.key!=='d_coord');
+  sh.columns=[...first,...rest];sh.hdrV=2;return true;}
+STD_SHEETS.forEach(fbHdr);
 async function deleteSheet(sh){
   if(sh.kind==='master'||!canS(sh))return;
   if(!(await confirmBox('¿Eliminar la hoja «'+sh.name+'» y todas sus filas? No se puede deshacer.'+(STD_SHEETS.some(x=>x.id===sh.id)?' Es una hoja estándar: podrás volver a crearla vacía desde «+ Nueva hoja».':''),'Eliminar hoja',true)))return;
@@ -1042,6 +1054,8 @@ function ensureCollab(){
   if(!S.isAdmin||S.mem||!S.config||S.collabDone)return;S.collabDone=true;let ch=false;
   for(const sh of S.config.sheets)if(sh.collab===undefined&&isCollab(sh)){sh.collab=true;ch=true;}
   for(const sh of S.config.sheets)if(sh.kind!=='master'&&!sh.owner&&nrm(sh.name)==='control'&&!sh.sotDone){sh.sotDone=true;if(addSotBlocks(sh))ch=true;}
+  for(const sh of S.config.sheets)if(fbHdr(sh))ch=true;
+  if(S.hdrCh){ch=true;S.hdrCh=false;}
   if(ch)saveConfig();}
 function ensureStd(){
   if(!S.isAdmin||S.mem||!S.config||S.stdDone)return;S.stdDone=true;
