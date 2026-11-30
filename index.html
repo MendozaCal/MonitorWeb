@@ -223,7 +223,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=15;
+const PAGE=100;const APP_V=16;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -480,6 +480,9 @@ function buildShell(sh){
   const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
   if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
   const pasteOnly=!!sh.batchOf;
+  {const nm=strip(sh.name||''),fl=(sh.id==='control'||nm==='control')?[['ACTIVACIONES','https://forms.office.com/r/rJ1eTPKdJE'],['VALIDACIONES','https://forms.office.com/r/BBwptU2V5P'],['PROGRAMACIONES','https://forms.office.com/r/YJ9viCHQP6'],['MESA DE REPRO','https://forms.cloud.microsoft/r/vCN6p9gmr3'],['SEGUIMIENTO','https://forms.office.com/r/cEADi79n0K']]
+      :(sh.batchOf?[['FB FORMS','https://forms.office.com/r/iLtQ5AXnVC']]:[]);
+    if(fl.length)acts.append(h('div',{class:'bar',style:'gap:6px;align-items:center'},h('span',{class:'hint'},'Formularios:'),...fl.map(([l,u])=>h('a',{class:'btn',href:u,target:'_blank',rel:'noopener noreferrer',style:'text-decoration:none',title:'Abre el formulario en una pestaña nueva'},'📝 '+l))));}
   if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
   if(W&&!simple)acts.append(h('button',{class:pasteOnly?'btn primary':'btn',onclick:()=>openImport(sh)},pasteOnly?'Pegar desde Excel':'Importar / pegar desde Excel'));
   if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
@@ -636,7 +639,12 @@ function markCur(){const t=curTd();if(t){t.classList.add('cur');}}
 function neighbor(td,dir){const tr=td.parentNode,cells=[...tr.querySelectorAll('td[data-k]')],i=cells.indexOf(td);
   if(dir==='left'||dir==='right'){const j=i+(dir==='left'?-1:1);if(cells[j])return cells[j];const t2=dir==='right'?tr.nextElementSibling:tr.previousElementSibling;if(!t2)return null;const c2=[...t2.querySelectorAll('td[data-k]')];return dir==='right'?c2[0]:c2[c2.length-1];}
   const t2=dir==='down'?tr.nextElementSibling:tr.previousElementSibling;if(!t2)return null;return [...t2.querySelectorAll('td[data-k]')][i]||null;}
+const copyTxt=async t=>{try{await navigator.clipboard.writeText(t);}catch(x){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';document.body.append(ta);ta.select();try{document.execCommand('copy');}catch(y){}ta.remove();}toast('Celda copiada.');};
 document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='c'&&!S.editing&&!document.querySelector('.ov')){
+    const a=document.activeElement;if(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))return;
+    if(String(window.getSelection()||'').length>0)return;
+    const t=curTd();if(t){e.preventDefault();copyTxt(t.textContent.trim().replace(/^\(en blanco\)$/,''));}return;}
   if(S.editing||document.querySelector('.ov'))return;
   const a=document.activeElement;if(a&&/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))return;
   if(e.ctrlKey||e.metaKey||e.altKey)return;
