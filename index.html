@@ -223,7 +223,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=16;
+const PAGE=100;const APP_V=17;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -480,7 +480,7 @@ function buildShell(sh){
   const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
   if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
   const pasteOnly=!!sh.batchOf;
-  {const nm=strip(sh.name||''),fl=(sh.id==='control'||nm==='control')?[['ACTIVACIONES','https://forms.office.com/r/rJ1eTPKdJE'],['VALIDACIONES','https://forms.office.com/r/BBwptU2V5P'],['PROGRAMACIONES','https://forms.office.com/r/YJ9viCHQP6'],['MESA DE REPRO','https://forms.cloud.microsoft/r/vCN6p9gmr3'],['SEGUIMIENTO','https://forms.office.com/r/cEADi79n0K']]
+  {const fl=((sh.id==='control'||nrm(sh.name)==='control')&&!master)?[['ACTIVACIONES','https://forms.office.com/r/rJ1eTPKdJE'],['VALIDACIONES','https://forms.office.com/r/BBwptU2V5P'],['PROGRAMACIONES','https://forms.office.com/r/YJ9viCHQP6'],['MESA DE REPRO','https://forms.cloud.microsoft/r/vCN6p9gmr3'],['SEGUIMIENTO','https://forms.office.com/r/cEADi79n0K']]
       :(sh.batchOf?[['FB FORMS','https://forms.office.com/r/iLtQ5AXnVC']]:[]);
     if(fl.length)acts.append(h('div',{class:'bar',style:'gap:6px;align-items:center'},h('span',{class:'hint'},'Formularios:'),...fl.map(([l,u])=>h('a',{class:'btn',href:u,target:'_blank',rel:'noopener noreferrer',style:'text-decoration:none',title:'Abre el formulario en una pestaña nueva'},'📝 '+l))));}
   if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
