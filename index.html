@@ -292,7 +292,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=27;
+const PAGE=100;const APP_V=28;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -1064,13 +1064,19 @@ function openLinks(){
 const fbFormLink=()=>{const l=getLinks().find(x=>x.g==='feedback'&&okUrl(x.url));return l?l.url:'';};
 function fbFormUrl(tpl,r){
   const q=tpl.indexOf('?');if(q<0)return null;
-  const base=tpl.slice(0,q),parts=tpl.slice(q+1).split('&'),vals={fecha:r.fecha||'',usuario:r.usuario||'',sot:r.sot||'',obs:r.obs||''};
-  let n=0;const out=parts.map(p=>{const e=p.indexOf('=');if(e<0)return p;const k=p.slice(0,e);let v='';try{v=decodeURIComponent(p.slice(e+1).replace(/\+/g,' '));}catch(x){v=p.slice(e+1);}
-    if(!/^r[0-9a-f]+$/i.test(k))return p;
-    v=v.trim().replace(/^"([\s\S]*)"$/,'$1').replace(/^"/,'')===v.trim()?v:v;const vq=v.trim().replace(/^"|"$/g,'');const t=vq.toUpperCase().replace(/[^A-Z0-9]/g,'');let f='';
+  const base=tpl.slice(0,q),parts=tpl.slice(q+1).split('&');
+  const vals={fecha:r.fecha||'',usuario:r.usuario||'',sot:r.sot||'',obs:r.obs||''};
+  const info=parts.map(p=>{const e=p.indexOf('=');const k=e<0?p:p.slice(0,e);if(e<0||!/^r[0-9a-f]+$/i.test(k))return {p,q:false,f:''};
+    let v='';try{v=decodeURIComponent(p.slice(e+1).replace(/\+/g,' '));}catch(x){v=p.slice(e+1);}
+    const quoted=/^"/.test(v.trim()),vq=v.trim().replace(/^"|"$/g,''),t=vq.toUpperCase().replace(/[^A-Z0-9]/g,'');let f='';
     if(/FECHA/.test(t)||/^\d{4}-\d{2}-\d{2}$/.test(vq)||/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(vq))f='fecha';
-    else if(/USUARIO|EASESOR|ADP/.test(t))f='usuario';else if(/^SOT|IDCASO/.test(t))f='sot';else if(/OBS|FEEDBACK/.test(t))f='obs';
-    if(!f)return p;n++;const q=/^"/.test(v.trim());const val=String(vals[f]);return k+'='+encodeURIComponent(q?JSON.stringify(val):val);});
+    else if(/^(USUARIO|EASESOR|ADP)/.test(t))f='usuario';else if(/^(SOT|IDCASO)/.test(t))f='sot';else if(/^(OBS|FEEDBACK)/.test(t))f='obs';
+    return {p,k,quoted,f,fld:true};});
+  const fl=info.filter(x=>x.fld);
+  /* Si el enlace trae textos de ejemplo cualquiera, se usa el orden de las preguntas: fecha, usuario E, SOT, observación. Lo demás se deja en blanco. */
+  if(new Set(fl.map(x=>x.f).filter(Boolean)).size<3){const ord=['fecha','usuario','sot','obs'];fl.forEach((x,i)=>{x.f=ord[i]||'';x.drop=!ord[i];});}
+  let n=0;const out=[];
+  for(const x of info){if(!x.fld){out.push(x.p);continue;}if(x.drop)continue;if(!x.f){out.push(x.p);continue;}n++;const val=String(vals[x.f]);out.push(x.k+'='+encodeURIComponent(x.quoted?JSON.stringify(val):val));}
   return n?base+'?'+out.join('&'):null;}
 function openFbForm(sh,r){
   const tpl=(S.config&&S.config.fbForm)||'';const url=tpl?fbFormUrl(tpl,r):null;
