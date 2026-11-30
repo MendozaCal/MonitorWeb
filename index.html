@@ -223,7 +223,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=17;
+const PAGE=100;const APP_V=18;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -420,14 +420,14 @@ function renderStatus(){
     S.mem?'Sin conexión: los cambios no se guardan':S.status==='busy'?'Guardando…':S.status==='err'?(S.err||'Error'):(S.canWrite?'Guardado':'Solo lectura'));}
 function ensureTab(){
   const cs=sheetById(S.tab);
-  const ok=S.tab==='conteo'||(S.tab==='inicio'&&S.role==='editor')||(!!cs&&!hideSheet(cs));
+  const ok=S.tab==='conteo'||(S.tab==='inicio'&&(S.role==='editor'||S.isAdmin))||(!!cs&&!hideSheet(cs));
   if(!ok)S.tab=S.role==='editor'?'inicio':(sheets().find(s=>s.kind!=='master')?.id||'dotacion');}
 function setTab(t){S.tab=t;S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.page=1;S.sel=new Set();S.sort=null;S.colFs[S.tab]=S.colF;S.colF=S.colFs[t]||{};S.shellKey='';
   try{localStorage.setItem('ba_tab',t);}catch(e){}render();}
 function renderTabs(){
   const box=$('#tabs');box.replaceChildren();
   const rank=sh=>sh.kind==='master'?0:((sh.id==='control'||nrm(sh.name)==='control')&&!sh.owner)?1:(sh.batchOf&&!sh.owner)?2:(sh.feedback&&!sh.owner)?3:5;
-  const items=sheets().filter(sh=>!hideSheet(sh)).map((sh,i)=>({sh,i,k:rank(sh)}));items.push({conteo:true,i:-1,k:4});if(S.role==='editor')items.push({home:true,i:-2,k:-1});
+  const items=sheets().filter(sh=>!hideSheet(sh)).map((sh,i)=>({sh,i,k:rank(sh)}));items.push({conteo:true,i:-1,k:4});if(S.role==='editor'||S.isAdmin)items.push({home:true,i:-2,k:-1});
   items.sort((a,b)=>a.k-b.k||a.i-b.i);
   for(const it of items){
     if(it.home){box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='inicio',onclick:()=>setTab('inicio')},'Inicio'));continue;}
@@ -480,9 +480,8 @@ function buildShell(sh){
   const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
   if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
   const pasteOnly=!!sh.batchOf;
-  {const fl=((sh.id==='control'||nrm(sh.name)==='control')&&!master)?[['ACTIVACIONES','https://forms.office.com/r/rJ1eTPKdJE'],['VALIDACIONES','https://forms.office.com/r/BBwptU2V5P'],['PROGRAMACIONES','https://forms.office.com/r/YJ9viCHQP6'],['MESA DE REPRO','https://forms.cloud.microsoft/r/vCN6p9gmr3'],['SEGUIMIENTO','https://forms.office.com/r/cEADi79n0K']]
-      :(sh.batchOf?[['FB FORMS','https://forms.office.com/r/iLtQ5AXnVC']]:[]);
-    if(fl.length)acts.append(h('div',{class:'bar',style:'gap:6px;align-items:center'},h('span',{class:'hint'},'Formularios:'),...fl.map(([l,u])=>h('a',{class:'btn',href:u,target:'_blank',rel:'noopener noreferrer',style:'text-decoration:none',title:'Abre el formulario en una pestaña nueva'},'📝 '+l))));}
+  {const g=(sh.id==='control'||nrm(sh.name)==='control')&&!master?'control':(sh.batchOf?'feedback':'');const fl=g?getLinks().filter(x=>x.g===g):[];
+    if(fl.length)acts.append(h('div',{class:'bar',style:'gap:6px;align-items:center'},h('span',{class:'hint'},'Formularios:'),...fl.map(x=>linkBtn(x))));}
   if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
   if(W&&!simple)acts.append(h('button',{class:pasteOnly?'btn primary':'btn',onclick:()=>openImport(sh)},pasteOnly?'Pegar desde Excel':'Importar / pegar desde Excel'));
   if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
@@ -965,6 +964,26 @@ function openBulk(sh){
     persist(sh.id,true);m.close();refresh();toast('Se actualizaron '+n+' filas.'+(sk?' '+sk+' no se cambiaron porque no tienen Motivo 1.':''));}}]);}
 
 /* ---- Inicio (editores) y ayuda ---- */
+/* ---- Enlaces (formularios y archivos) ---- */
+const DEFAULT_LINKS=[{"id": "l1", "label": "ACTIVACIONES", "url": "https://forms.office.com/r/rJ1eTPKdJE", "g": "control"}, {"id": "l2", "label": "VALIDACIONES", "url": "https://forms.office.com/r/BBwptU2V5P", "g": "control"}, {"id": "l3", "label": "PROGRAMACIONES", "url": "https://forms.office.com/r/YJ9viCHQP6", "g": "control"}, {"id": "l4", "label": "MESA DE REPRO", "url": "https://forms.cloud.microsoft/r/vCN6p9gmr3", "g": "control"}, {"id": "l5", "label": "SEGUIMIENTO", "url": "https://forms.office.com/r/cEADi79n0K", "g": "control"}, {"id": "l6", "label": "FB FORMS", "url": "https://forms.office.com/r/iLtQ5AXnVC", "g": "feedback"}, {"id": "l7", "label": "BASE CALIDAD", "url": "https://globalhitss-my.sharepoint.com/:x:/r/personal/vargasjoi_hitss_com/_layouts/15/doc2.aspx?sourcedoc=%7BEBEDBB9A-1FC0-4AF7-BFC8-9DA49884F8A0%7D&file=BASE%20CALIDAD.xlsx&action=default&mobileredirect=true&DefaultItemOpen=1&wdExp=TEAMS-TREATMENT&web=1&ovuser=5fd5460a-b425-49de-9bd0-fcd26270d30c%2Cmendozapa%40hitss.com", "g": "otros"}, {"id": "l8", "label": "DOTACIÓN", "url": "https://globalhitss-my.sharepoint.com/:x:/r/personal/ciurlizzae_hitss_com/_layouts/15/doc2.aspx?sourcedoc=%7B70E908E4-AB44-43FE-8C71-23F36E72E1B9%7D&file=DOTACION%20RESTAURADA.xlsx&action=default&mobileredirect=true&DefaultItemOpen=1&web=1&ovuser=5fd5460a-b425-49de-9bd0-fcd26270d30c%2Cmendozapa%40hitss.com", "g": "otros"}, {"id": "l9", "label": "ANALISIS", "url": "https://globalhitss-my.sharepoint.com/:x:/r/personal/vargasjoi_hitss_com/_layouts/15/doc2.aspx?sourcedoc=%7BFBA25AEF-B515-4587-B60E-1878E86AB294%7D&file=BD_Rechazos%20v2.xlsx&action=default&mobileredirect=true&wdExp=TEAMS-TREATMENT&web=1&xsdata=MDV8MDJ8fGQxNmEzM2U5NDAyMTQyMzZhMWY3MDhkZjRlMjljNGZjfDVmZDU0NjBhYjQyNTQ5ZGU5YmQwZmNkMjYyNzBkMzBjfDB8MHw2MzkzMTU2MTM0MTU0MTkzOTl8VW5rbm93bnxWR1ZoYlhOVFpXTjFjbWwwZVZObGNuWnBZMlY4ZXlKRFFTSTZJbFJsWVcxelgwRlVVRk5sY25acFkyVmZVMUJQVEU5R0lpd2lWaUk2SWpBdU1DNHdNREF3SWl3aVVDSTZJbGRwYmpNeUlpd2lRVTRpT2lKUGRHaGxjaUlzSWxkVUlqb3hNWDA9fDF8TDJOb1lYUnpMekU1T2pnd01EZGhZekZqTFdFMlpERXROR1V4WWkxaE5UWmpMV1EzWWpNMk5XVmhNekEyT0Y5aFlqRTJaakExTUMwd01qUmpMVFJtWVdJdFlqYzRNQzB4T1Rjek5qUmxOVGRpTWpGQWRXNXhMbWRpYkM1emNHRmpaWE12YldWemMyRm5aWE12TVRjNU5UazJORFUwTVRBek9RPT18MmM1MGI5MzdmMGIyNDYxNTE3NTUwOGRmNGUyOWM0ZmN8ODkwMDJhYjQzZjQ2NDc1MWFiODIwZGRiYTZmMWZkM2U%3D&sdata=aEQyOGVldzZlb2pnMnBMMWZIbWUrR3RlRHNKZ2xIVHZCbXBPTEt1aGJnYz0%3D&ovuser=5fd5460a-b425-49de-9bd0-fcd26270d30c%2Cmendozapa%40hitss.com", "g": "otros"}];
+const LINK_GROUPS=[['control','Hoja Control'],['feedback','Hoja Feedback'],['otros','Solo en Inicio (archivos)']];
+const getLinks=()=>(S.config&&Array.isArray(S.config.links))?S.config.links:DEFAULT_LINKS;
+const okUrl=u=>/^https:\/\//i.test(String(u||'').trim());
+const linkBtn=x=>okUrl(x.url)?h('a',{class:'btn',href:x.url,target:'_blank',rel:'noopener noreferrer',style:'text-decoration:none',title:'Se abre en una pestaña nueva'},(x.g==='otros'?'📁 ':'📝 ')+x.label):null;
+function openLinks(){
+  let list=getLinks().map(x=>({...x}));
+  const m=modal({title:'Formularios y archivos',sub:'Estos botones los ven todos. Los de «Hoja Control» y «Hoja Feedback» salen también en esas hojas; todos salen en Inicio.',wide:true,body:''});
+  const paint=()=>{
+    const rows=list.map((x,i)=>h('div',{class:'row',style:'gap:6px;margin-bottom:8px;flex-wrap:wrap;align-items:center'},
+      h('input',{type:'text',value:x.label,placeholder:'Nombre del botón','aria-label':'Nombre',style:'width:170px',oninput:e=>{x.label=e.target.value;}}),
+      h('input',{type:'text',value:x.url,placeholder:'https://…','aria-label':'Enlace',style:'flex:1;min-width:220px',oninput:e=>{x.url=e.target.value;}}),
+      h('select',{'aria-label':'Dónde se muestra',onchange:e=>{x.g=e.target.value;}},LINK_GROUPS.map(([v,l])=>h('option',{value:v,selected:x.g===v},l))),
+      h('button',{class:'btn sm danger','aria-label':'Quitar',onclick:()=>{list.splice(i,1);paint();}},'Quitar')));
+    m.setBody(...(rows.length?rows:[h('p',{class:'hint'},'No hay enlaces. Agrega uno.')]),h('button',{class:'btn',onclick:()=>{list.push({id:'l'+Date.now().toString(36),label:'',url:'',g:'otros'});paint();}},'+ Añadir enlace'));};
+  paint();
+  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Restablecer los iniciales',onClick:()=>{list=DEFAULT_LINKS.map(x=>({...x}));paint();}},{label:'Guardar',primary:true,onClick:async()=>{
+    const out=[];for(const x of list){const l=String(x.label||'').trim(),u=String(x.url||'').trim();if(!l&&!u)continue;if(!l||!okUrl(u)){toast('Cada enlace necesita nombre y una dirección que empiece con https://','err');return;}out.push({id:x.id||('l'+out.length),label:l,url:u,g:x.g||'otros'});}
+    ensureCfg().links=out;m.close();await saveConfig();toast('Enlaces guardados ('+out.length+').');}}]);}
 function goSheet(sh){if(!sh)return false;setTab(sh.id);return true;}
 function renderHome(){
   const main=$('#main');
@@ -978,7 +997,9 @@ function renderHome(){
     card('📋','Cargar mi feedback','Registra un feedback nuevo. El motivo se elige de una lista.','Nuevo feedback',()=>{if(goSheet(fbk))openRowForm(fbk);},fbk?mine(fbk)+' por pasar':'',!fbk),
     card('📤','Pasar mi feedback al historial','Cuando termines de revisar tu feedback, mándalo al historial. Solo se pasa lo que tú subiste.','Pasar al historial',()=>{if(goSheet(fbk))openPass(fbk);},'',!fbk),
     card('📊','Ver el conteo del mes','Mira cuántos errores tiene cada asesor y si se repiten.','Ver conteo mensual',()=>setTab('conteo'),'',false)];
-  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',null,'Hola, '+(S.me||'bienvenido')),h('p',{class:'hint'},'¿Qué quieres hacer hoy? Elige una opción. Si te pierdes, pulsa «¿Cómo se usa?» arriba.')),h('div',{class:'home'},cards)));}
+  const lk=getLinks(),grp=(g,t)=>{const a=lk.filter(x=>x.g===g).map(linkBtn).filter(Boolean);return a.length?h('div',{style:'margin-bottom:10px'},h('div',{class:'hint',style:'font-weight:600;margin-bottom:4px'},t),h('div',{class:'bar',style:'gap:6px'},a)):null;};
+  const lkPanel=h('div',{class:'pad'},h('h3',null,'Formularios y archivos'),grp('control','Control'),grp('feedback','Feedback'),grp('otros','Archivos'),lk.length?null:h('p',{class:'hint'},'Aún no hay enlaces.'),S.isAdmin?h('button',{class:'btn',onclick:openLinks},'Añadir o quitar enlaces'):null);
+  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',null,'Hola, '+(S.me||'bienvenido')),h('p',{class:'hint'},S.isAdmin?'Aquí puedes administrar los formularios y archivos que ven todos.':'¿Qué quieres hacer hoy? Elige una opción. Si te pierdes, pulsa «¿Cómo se usa?» arriba.')),S.isAdmin?null:h('div',{class:'home'},cards)),h('div',{class:'panel',style:'margin-top:12px'},lkPanel));}
 function openHelp(){
   const step=(n,t,d)=>h('div',{class:'hstep'},h('b',null,n),h('div',null,h('div',{style:'font-weight:600'},t),h('div',{class:'hint'},d)));
   const m=modal({title:'¿Cómo se usa?',sub:'Cuatro pasos para el trabajo de todos los días.',wide:true,body:[
@@ -1352,7 +1373,7 @@ async function restoreFrom(file,m){
   if(!(await confirmBox('Vas a reemplazar TODA la información actual por el respaldo del '+String(obj.fecha||'').slice(0,10)+' ('+lines.join(' · ')+'). Los cambios posteriores a esa fecha se perderán. ¿Continuar?','Restaurar',true)))return;
   const old=sheets().slice();
   const rv=((cfg().rev)||0)+1;for(const k of Object.keys(S.ucfg))S.ucfg[k].sheets=[];
-  S.config={sheets:obj.config.sheets.filter(x=>!x.owner),rev:rv,removed:obj.config.removed||[]};
+  S.config={sheets:obj.config.sheets.filter(x=>!x.owner),rev:rv,removed:obj.config.removed||[],links:obj.config.links};
   for(const x of obj.config.sheets.filter(x=>x.owner)){(S.ucfg[x.owner]||(S.ucfg[x.owner]={sheets:[],rev:0})).sheets.push(x);}
   for(const sh of obj.config.sheets){S.data[sh.id]=obj.data[sh.id]||[];persist(sh.id,true);}
   if(!S.mem)for(const sh of old){if(obj.config.sheets.some(x=>x.id===sh.id))continue;delSheetDocs(sh);delete S.data[sh.id];}
