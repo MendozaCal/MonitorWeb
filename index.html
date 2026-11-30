@@ -292,7 +292,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=28;
+const PAGE=100;const APP_V=29;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -639,7 +639,7 @@ function buildHead(sh,cols,recs,master,fbi){
     cols.map(c=>h('th',{onclick:()=>{S.sort=(S.sort&&S.sort.key===c.key)?(S.sort.dir===1?{key:c.key,dir:-1}:null):{key:c.key,dir:1};renderTable();},title:'Ordenar'},
       c.label,c.derived?h('span',{class:'lk'},'enlazado'):null,c.type==='calc'||c.auto?h('span',{class:'lk'},'auto'):null,S.sort&&S.sort.key===c.key?(S.sort.dir===1?' ▲':' ▼'):''))),
     h('tr',{class:'frow',hidden:!S.isAdmin&&!S.showFilt},h('th',{class:'nosort'},nFilt()?h('button',{class:'btn sm',title:'Quitar todos los filtros de columna','aria-label':'Quitar filtros',onclick:e=>{e.stopPropagation();S.colF={};S.focusF='';S.page=1;renderTable();}},'✕'):''),
-      (sh.link&&!master)?h('th',{class:'nosort'}):null,cols.map(c=>h('th',{class:'nosort'},fcell(c)))));}
+      (sh.link&&!master)?h('th',{class:'nosort'}):null,sh.batchOf?h('th',{class:'nosort'}):null,cols.map(c=>h('th',{class:'nosort'},fcell(c)))));}
 function renderTable(){
   const sh=curSheet();if(!sh||!S.ui||S.tab==='conteo')return;
   const {recs,cols,fbi}=visibleRecords(sh);const master=sh.kind==='master';
