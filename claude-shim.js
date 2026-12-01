@@ -2,7 +2,7 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
-  window.SHIM_VERSION = 4;
+  window.SHIM_VERSION = 5;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
@@ -10,23 +10,83 @@
   const toUser = e => String(e || "").replace(/@baseweb\.local$/i, "");
   const VALID = /^[a-z0-9._-]{3,30}$/;
 
+  /* ---- Escena nocturna navideña (fondo del inicio de sesión y de la app en modo oscuro) ---- */
+  const APP_NAME = window.APP_NAME || "Base de Asesores";
+  const APP_SUB = window.APP_SUB || "Calidad y Monitoreo";
+  (function scene() {
+    const css = document.createElement("style");
+    css.textContent = `
+html{background:#07122a}
+#scene{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:
+ radial-gradient(900px 420px at 18% 8%,rgba(40,170,120,.38),transparent 65%),
+ radial-gradient(1000px 520px at 85% 0%,rgba(60,110,200,.45),transparent 65%),
+ linear-gradient(180deg,#0b2a3a 0%,#0b1d3a 38%,#08142a 100%)}
+:root[data-theme="light"] #scene{display:none}
+#scene .moon{position:absolute;top:60px;right:7%;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle at 38% 36%,#fffbe6,#efe3b4 70%,#d9cb98);box-shadow:0 0 60px 22px rgba(255,244,200,.22)}
+#scene .moon::before,#scene .moon::after{content:"";position:absolute;border-radius:50%;background:rgba(150,135,90,.28)}
+#scene .moon::before{width:22px;height:22px;left:24px;top:26px}#scene .moon::after{width:30px;height:30px;right:18px;bottom:24px}
+#scene .stars{position:absolute;inset:0;background-image:radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent),radial-gradient(1px 1px at 90px 80px,#fff,transparent),radial-gradient(1.5px 1.5px at 160px 20px,#cfe3ff,transparent),radial-gradient(1px 1px at 230px 120px,#fff,transparent);background-size:260px 160px;opacity:.7}
+#scene svg{position:absolute;left:0;width:100%;display:block}
+#scene .forest1{bottom:70px;height:190px;opacity:.9}#scene .forest2{bottom:40px;height:150px}
+#scene .hill{bottom:0;height:120px}
+#scene .tree{position:absolute;left:28px;bottom:6px;width:150px}
+#scene .sleigh{position:absolute;top:14%;left:0;width:260px;animation:sleigh 70s linear infinite;opacity:.9}
+@keyframes sleigh{from{transform:translate(-300px,0)}50%{transform:translate(55vw,-26px)}to{transform:translate(110vw,6px)}}
+#lights{position:fixed;top:0;left:0;width:100%;height:34px;z-index:-1;pointer-events:none}
+:root[data-theme="light"] #lights{display:none}
+#lights i{position:absolute;top:0;width:9px;height:13px;border-radius:50% 50% 55% 55%;animation:tw 2.4s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:1;filter:brightness(1.25)}50%{opacity:.45;filter:brightness(.8)}}
+@media (max-width:760px){#scene .tree{width:90px;left:8px}#scene .moon{width:72px;height:72px;top:48px}#scene .sleigh{width:170px}}
+@media (prefers-reduced-motion:reduce){#scene .sleigh,#lights i{animation:none}}
+#snow0{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1}
+#snow0 i{position:absolute;top:-24px;color:#fff;animation:snowfall0 linear infinite;opacity:.85;font-style:normal}
+@keyframes snowfall0{to{transform:translate3d(var(--dx,20px),105vh,0) rotate(360deg)}}
+`;
+    document.head.appendChild(css);
+    const NS = "http://www.w3.org/2000/svg";
+    const pines = (id, w, h, col, off) => `<pattern id="${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse" x="${off}"><polygon points="${w/2},0 ${w*0.9},${h*0.55} ${w*0.68},${h*0.55} ${w},${h} 0,${h} ${w*0.32},${h*0.55} ${w*0.1},${h*0.55}" fill="${col}"/></pattern>`;
+    const sc = document.createElement("div"); sc.id = "scene"; sc.setAttribute("aria-hidden", "true");
+    sc.innerHTML = `<div class="stars"></div><div class="moon"></div>
+<svg class="sleigh" viewBox="0 0 260 70" fill="#0a1930"><g><path d="M150 44h70c8 0 14-6 16-16l-14 4c-4 8-10 8-18 8h-54z"/><path d="M146 52c20 4 60 4 84-2" stroke="#0a1930" stroke-width="3" fill="none"/><circle cx="200" cy="26" r="9"/><path d="M190 26l-4-12 22 6z"/>
+<path d="M60 40l24-3 12-10 8 2-8 12 8 14-6 2-10-10-20 2-6 12-6-2 4-14z"/><path d="M100 24l6-14m-6 14l-8-10" stroke="#0a1930" stroke-width="2.5" fill="none"/>
+<path d="M12 44l24-3 12-10 8 2-8 12 8 14-6 2-10-10-20 2-6 12-6-2 4-14z"/><path d="M52 28l6-14m-6 14l-8-10" stroke="#0a1930" stroke-width="2.5" fill="none"/><path d="M104 40c14 0 30 2 46 4" stroke="#0a1930" stroke-width="1.5" fill="none"/></g></svg>
+<svg class="forest1" viewBox="0 0 1200 190" preserveAspectRatio="none"><defs>${pines("p1", 80, 190, "#12294d", 0)}</defs><rect width="1200" height="190" fill="url(#p1)"/></svg>
+<svg class="forest2" viewBox="0 0 1200 150" preserveAspectRatio="none"><defs>${pines("p2", 64, 150, "#0b1f3d", 26)}</defs><rect width="1200" height="150" fill="url(#p2)"/></svg>
+<svg class="hill" viewBox="0 0 1600 120" preserveAspectRatio="none"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6f0ff"/><stop offset="1" stop-color="#a9c3ea"/></linearGradient></defs><path d="M0 70C220 20 520 100 820 58S1400 14 1600 60V120H0Z" fill="url(#hg)"/></svg>
+<svg class="tree" viewBox="0 0 150 200"><rect x="64" y="160" width="22" height="34" fill="#6b3d1f"/><polygon points="75,14 126,78 100,78 134,122 106,122 142,170 8,170 44,122 16,122 50,78 24,78" fill="#1f7a43"/><polygon points="75,14 126,78 24,78" fill="#26914f" opacity=".5"/><path d="M26 92c30 12 70 12 98 0M18 136c36 14 80 14 114 0" stroke="#ffd66b" stroke-width="2.5" fill="none"/><polygon points="75,0 79,10 90,10 81,17 85,28 75,21 65,28 69,17 60,10 71,10" fill="#ffd66b"/><circle cx="60" cy="60" r="4" fill="#ff5a5f"/><circle cx="90" cy="108" r="4" fill="#5ab0ff"/><circle cx="52" cy="140" r="4.5" fill="#ffd66b"/><circle cx="104" cy="152" r="4.5" fill="#ff5a5f"/><circle cx="78" cy="88" r="3.5" fill="#fff"/><rect x="6" y="180" width="30" height="20" fill="#d94b4b"/><rect x="19" y="180" width="4" height="20" fill="#ffe28a"/><rect x="112" y="184" width="28" height="16" fill="#4b7bd9"/><rect x="124" y="184" width="4" height="16" fill="#ffe28a"/></svg>`;
+    const lt = document.createElement("div"); lt.id = "lights"; lt.setAttribute("aria-hidden", "true");
+    const sn = document.createElement("div"); sn.id = "snow0"; sn.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 26; i++) { const f = document.createElement("i"); f.textContent = i % 5 === 0 ? "❄" : "•"; f.style.cssText = "left:" + (Math.random() * 100) + "vw;font-size:" + (8 + Math.random() * 14) + "px;animation-duration:" + (9 + Math.random() * 12) + "s;animation-delay:-" + (Math.random() * 18) + "s;--dx:" + (-40 + Math.random() * 80) + "px"; sn.append(f); }
+    const wire = () => {
+      lt.replaceChildren(); const W = window.innerWidth, seg = 190, cols = ["#ff4d4d", "#ffd54a", "#4dd07a", "#4da6ff", "#ff8fd0"];
+      const svg = document.createElementNS(NS, "svg"); svg.setAttribute("width", W); svg.setAttribute("height", 34); svg.style.cssText = "position:absolute;inset:0";
+      let d = "M0 2"; for (let x = 0; x < W; x += seg) d += ` q ${seg / 2} 22 ${seg} 0`;
+      const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("stroke", "#0d2b2b"); p.setAttribute("stroke-width", "2"); p.setAttribute("fill", "none"); svg.append(p); lt.append(svg);
+      let k = 0; for (let x = 18; x < W; x += 34) { const t = (x % seg) / seg, y = 2 + 22 * 2 * t * (1 - t) - 2; const b = document.createElement("i"); b.style.cssText = `left:${x}px;top:${y + 3}px;background:${cols[k % cols.length]};box-shadow:0 0 10px 2px ${cols[k % cols.length]};animation-delay:-${(k * 0.37) % 2.4}s`; lt.append(b); k++; }
+    };
+    const mount = () => { document.body.prepend(sn); document.body.prepend(lt); document.body.prepend(sc); wire(); let tm; window.addEventListener("resize", () => { clearTimeout(tm); tm = setTimeout(wire, 200); }); };
+    if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
+    try { if (!localStorage.getItem("ba_theme")) document.documentElement.setAttribute("data-theme", "dark"); } catch (e) { }
+  })();
   const ready = new Promise(r => { if (document.readyState !== "loading") r(); else document.addEventListener("DOMContentLoaded", r); });
   function box(content) {
     let b = document.getElementById("login-box");
     if (!b) {
       b = document.createElement("div"); b.id = "login-box";
-      b.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#f3f5f7;color:#18222e;font-family:system-ui,sans-serif;z-index:1000;padding:16px";
+      b.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:transparent;color:#eaf1ff;font-family:Nunito,system-ui,sans-serif;z-index:1000;padding:16px;overflow:auto";
       document.body.appendChild(b);
     }
     b.replaceChildren(content); return b;
   }
   const el = (t, css, txt) => { const e = document.createElement(t); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
-  const card = () => el("div", "background:#fff;border:1px solid #dde2e8;border-radius:10px;padding:28px;width:100%;max-width:340px;box-sizing:border-box");
-  const INPUT = "display:block;width:100%;box-sizing:border-box;padding:10px;margin:0 0 12px;border:1px solid #c5ccd5;border-radius:6px;font-size:15px";
-  const BTN = "background:#0d6b66;color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:15px;cursor:pointer;width:100%";
+  const card = () => el("div", "background:rgba(8,20,40,.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.09);border-radius:20px;padding:30px;width:100%;max-width:420px;box-sizing:border-box;box-shadow:0 24px 60px rgba(0,0,0,.45)");
+  const SERIF = "font-family:Fraunces,Georgia,serif;";
+  const INPUT = "display:block;width:100%;box-sizing:border-box;padding:12px 14px;margin:0 0 14px;border:1px solid #27406a;border-radius:12px;font-size:15px;background:#0a1a33;color:#eaf1ff;font-family:inherit";
+  const BTN = "background:#dc3545;color:#fff;border:0;border-radius:12px;padding:13px 18px;font-size:15px;font-weight:700;cursor:pointer;width:100%;font-family:inherit";
+  const brand = () => { const w = el("div", "display:flex;gap:12px;align-items:center;padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid rgba(255,255,255,.1)"); const ic = el("div", "width:46px;height:46px;border-radius:12px;background:#dc3545;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none", "❄"); const t = el("div"); t.append(el("div", SERIF + "font-weight:800;font-size:20px;line-height:1.15", APP_NAME), el("div", "font-size:13px;color:#9fb2d3", APP_SUB)); w.append(ic, t); return w; };
   const hideLogin = () => { const b = document.getElementById("login-box"); if (b) b.remove(); };
 
-  async function info(text) { await ready; const c = card(); c.append(el("h1", "font-size:20px;margin:0 0 8px", "Base de Asesores"), el("p", "margin:0;color:#586677", text)); box(c); }
+  async function info(text) { await ready; const c = card(); c.append(brand(), el("p", "margin:0;color:#9fb2d3", text)); box(c); }
 
   if (!cfg || /PEGA_AQUI/.test(cfg.apiKey || "PEGA_AQUI")) {
     info("Falta configurar Firebase. Abre config.js y pega los datos de tu proyecto.");
@@ -46,25 +106,27 @@
   async function loginScreen() {
     await ready;
     const c = card();
-    const u = el("input", INPUT), p = el("input", INPUT), err = el("p", "color:#962222;min-height:18px;margin:0 0 8px;font-size:14px");
-    u.placeholder = "Usuario"; u.autocomplete = "username"; u.setAttribute("aria-label", "Usuario"); u.autocapitalize = "none";
-    p.placeholder = "Contraseña"; p.type = "password"; p.autocomplete = "current-password"; p.setAttribute("aria-label", "Contraseña");
-    const b = el("button", BTN, "Entrar"); b.type = "submit";
-    const f = el("form"); f.append(u, p, err, b);
+    const lab = t => el("label", "display:block;font-weight:700;font-size:14px;margin:0 0 6px", t);
+    const u = el("input", INPUT), p = el("input", INPUT), err = el("p", "color:#ff8a8a;min-height:18px;margin:0 0 8px;font-size:14px");
+    u.placeholder = "Tu usuario"; u.autocomplete = "username"; u.setAttribute("aria-label", "Usuario"); u.autocapitalize = "none";
+    p.placeholder = "Tu contraseña"; p.type = "password"; p.autocomplete = "current-password"; p.setAttribute("aria-label", "Contraseña");
+    const show = el("label", "display:flex;gap:8px;align-items:center;font-size:14px;margin:-4px 0 14px;cursor:pointer"); const cb = el("input"); cb.type = "checkbox"; cb.onchange = () => { p.type = cb.checked ? "text" : "password"; }; show.append(cb, document.createTextNode("Mostrar contraseña"));
+    const b = el("button", BTN, "Ingresar"); b.type = "submit";
+    const f = el("form"); f.append(lab("Usuario"), u, lab("Contraseña"), p, show, err, b);
     f.onsubmit = async ev => {
       ev.preventDefault(); err.textContent = "";
       if (!u.value.trim() || !p.value) { err.textContent = "Escribe usuario y contraseña."; return; }
-      b.disabled = true; b.textContent = "Entrando…";
+      b.disabled = true; b.textContent = "Ingresando…";
       try { await auth.signInWithEmailAndPassword(toEmail(u.value), p.value); }
-      catch (e) { err.textContent = loginErr(e); b.disabled = false; b.textContent = "Entrar"; }
+      catch (e) { err.textContent = loginErr(e); b.disabled = false; b.textContent = "Ingresar"; }
     };
-    c.append(el("h1", "font-size:20px;margin:0 0 4px;text-align:center", "Base de Asesores"), el("p", "margin:0 0 16px;color:#586677;text-align:center", "Inicia sesión con tu usuario"), f);
+    c.append(brand(), el("h1", SERIF + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), el("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador."), f, el("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador."));
     box(c); u.focus();
   }
   async function denied(text) {
     await ready;
     const c = card(); const b = el("button", BTN, "Cerrar sesión"); b.onclick = () => auth.signOut();
-    c.append(el("h1", "font-size:20px;margin:0 0 8px", "Sin acceso"), el("p", "margin:0 0 16px;color:#586677", text), b); box(c);
+    c.append(brand(), el("h1", SERIF + "font-size:22px;margin:0 0 8px", "Sin acceso"), el("p", "margin:0 0 16px;color:#9fb2d3", text), b); box(c);
   }
 
   // Sesión: resuelve con el perfil {uid, email, usuario, nombre, rol}.
