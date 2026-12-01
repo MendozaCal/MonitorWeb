@@ -238,6 +238,14 @@ th{background:var(--hdr)}
 .seg-b small{margin-left:6px;opacity:.75}
 .seg-b[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);box-shadow:0 3px 10px rgba(0,0,0,.25)}
 .seg-sel{max-width:190px;border-radius:999px}
+/* conteo v35 */
+.cap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:12px}
+.bars{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.bar-r{display:grid;grid-template-columns:minmax(90px,38%) 1fr 34px;gap:8px;align-items:center;font-size:13px}
+.bar-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-t{height:10px;border-radius:99px;background:var(--accent-soft);overflow:hidden}
+.bar-t i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.bar-r b{text-align:right}
 </style>
 
 <div class="app">
@@ -317,7 +325,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=34;
+const PAGE=100;const APP_V=35;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -1312,32 +1320,53 @@ function openNewTraining(){
     m.close();addSheet(base);S.data[id]=[];setTab(id);persist(id,true);saveConfig();toast('Capacitación «'+name+'» creada.');};
   nm.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go();}});
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Crear',primary:true,onClick:go}]);setTimeout(()=>nm.focus(),50);}
-function capData(month,owner){
-  const rows=[];const sh=capSheets().filter(x=>!owner||x.owner===owner);
-  for(const x of sh)for(const r of (S.data[x.id]||[])){const t=String(r._cat||'').slice(0,7);if(month&&t!==month)continue;
+function capRows(month,owner){
+  const rows=[];
+  for(const x of capSheets().filter(x=>!owner||x.owner===owner))for(const r of (S.data[x.id]||[])){const t=String(r._cat||'').slice(0,10);if(month&&t.slice(0,7)!==month)continue;
     const p=resolveRow(x,r);const key=p?personaKey(p):('T:'+String(r.usuario||'').toUpperCase());if(!r.usuario&&!p)continue;
-    rows.push({cap:x.name,capK:nrm(x.name),fmr:x.ownerName||'',key,user:(p&&p.usuario)||r.usuario||'',name:(p&&p.nombre)||'',coord:(p&&p.coordinador)||'',region:(p&&p.region)||''});}
-  const caps=new Map(),ases=new Map();
-  for(const e of rows){let c=caps.get(e.capK);if(!c){c={name:e.cap,fm:new Set(),set:new Set(),n:0};caps.set(e.capK,c);}c.set.add(e.key);c.n++;if(e.fmr)c.fm.add(e.fmr);
-    let a=ases.get(e.key);if(!a){a={user:e.user,name:e.name,coord:e.coord,region:e.region,caps:new Set()};ases.set(e.key,a);}a.caps.add(e.cap);}
-  return {caps:[...caps.values()].sort((a,b)=>b.set.size-a.set.size||a.name.localeCompare(b.name,'es')),ases:[...ases.values()].sort((a,b)=>b.caps.size-a.caps.size||String(a.name||a.user).localeCompare(String(b.name||b.user),'es')),total:rows.length};}
+    rows.push({cap:x.name,capK:nrm(x.name),fmr:x.ownerName||'',key,user:(p&&p.usuario)||r.usuario||'',name:(p&&p.nombre)||'',coord:(p&&p.coordinador)||'',region:(p&&p.region)||'',fecha:t,notas:r.notas||''});}
+  return rows;}
 function renderCapConteo(){
   const main=$('#main');
   const months=new Set();for(const x of capSheets())for(const r of (S.data[x.id]||[]))if(r._cat)months.add(String(r._cat).slice(0,7));
   const ms=[...months].sort().reverse();if(S.capMonth===undefined)S.capMonth=ms[0]||'';
   const owners=new Map();for(const x of capSheets())if(x.owner)owners.set(x.owner,x.ownerName||'Formador');
-  const d=capData(S.capMonth,S.isAdmin?S.capOwner:'');
-  const kp=[['Capacitaciones',d.caps.length],['Asesores capacitados',d.ases.length],['Registros (asesor por capacitación)',d.total]];
+  const base=capRows(S.capMonth,S.isAdmin?S.capOwner:'');
+  const capMap=new Map();for(const e of base){let c=capMap.get(e.capK);if(!c){c={k:e.capK,name:e.cap,fm:new Set(),set:new Set(),n:0};capMap.set(e.capK,c);}c.set.add(e.key);c.n++;if(e.fmr)c.fm.add(e.fmr);}
+  const capList=[...capMap.values()].sort((a,b)=>b.set.size-a.set.size||a.name.localeCompare(b.name,'es'));
+  if(S.capSel&&!capMap.has(S.capSel))S.capSel='';
+  const rows=S.capSel?base.filter(e=>e.capK===S.capSel):base;
+  const q=nrm(S.capQ||'');
+  const uniq=new Set(rows.map(e=>e.key));
+  const per=new Map();for(const e of rows){let a=per.get(e.key);if(!a){a={user:e.user,name:e.name,coord:e.coord,region:e.region,caps:new Map()};per.set(e.key,a);}a.caps.set(e.capK,{n:e.cap,f:e.fecha});}
+  const ases=[...per.values()].sort((a,b)=>b.caps.size-a.caps.size||String(a.name||a.user).localeCompare(String(b.name||b.user),'es'));
+  const multi=ases.filter(a=>a.caps.size>1).length;
+  const grp=(fn)=>{const m=new Map();for(const a of ases){const k=fn(a)||'Sin dato';m.set(k,(m.get(k)||0)+1);}return [...m].sort((a,b)=>b[1]-a[1]);};
+  const bars=(arr,tot)=>arr.length?h('div',{class:'bars'},arr.map(([k,n])=>h('div',{class:'bar-r'},h('span',{class:'bar-l',title:k},k),h('span',{class:'bar-t'},h('i',{style:'width:'+Math.max(4,Math.round(n/Math.max(1,tot)*100))+'%'})),h('b',null,n)))):h('p',{class:'hint'},'Sin datos.');
+  const kp=[[S.capSel?'Capacitación':'Capacitaciones',S.capSel?'1':capList.length],['Asesores capacitados',uniq.size],['Registros',rows.length],['Con 2 o más capacitaciones',multi],['Promedio por asesor',uniq.size?(rows.length/uniq.size).toFixed(1):'0']];
   const selM=h('select',{'aria-label':'Mes',onchange:e=>{S.capMonth=e.target.value;render();}},h('option',{value:''},'Todos los meses'),ms.map(m=>h('option',{value:m,selected:m===S.capMonth},fmtMes(m))));
+  const selC=h('select',{'aria-label':'Capacitación',onchange:e=>{S.capSel=e.target.value;render();}},h('option',{value:''},'Todas las capacitaciones'),capList.map(c=>h('option',{value:c.k,selected:c.k===S.capSel},c.name+' ('+c.set.size+')')));
   const selO=(S.isAdmin&&owners.size>1)?h('select',{'aria-label':'Formador',onchange:e=>{S.capOwner=e.target.value;render();}},h('option',{value:''},'Todos los formadores'),[...owners].map(([k,v])=>h('option',{value:k,selected:S.capOwner===k},v))):null;
+  const inp=h('input',{type:'search',placeholder:'Buscar asesor, usuario o coordinador…',value:S.capQ||'',style:'min-width:320px',oninput:e=>{S.capQ=e.target.value;const pos=e.target.selectionStart;render();const n=$('#capQ');if(n){n.focus();n.setSelectionRange(pos,pos);}},id:'capQ'});
+  const shown=q?ases.filter(a=>nrm([a.user,a.name,a.coord,a.region].join(' ')).includes(q)):ases;
   const tb=(heads,rowsF)=>h('div',{class:'scroll'},h('table',{class:'mini',style:'width:100%'},h('thead',null,h('tr',null,heads.map(x=>h('th',null,x)))),h('tbody',null,rowsF)));
-  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',null,'📊 Conteo de capacitaciones'),h('p',{class:'hint'},'Cuenta a los asesores agregados en cada hoja de capacitación, para saber quién recibió qué. Se agrupa por el nombre de la hoja.'),
-    h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},selM,selO),
-    h('div',{class:'kpis',style:'margin:12px 0'},kp.map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))))),
-    h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,'Por capacitación'),
-      d.caps.length?tb(['Capacitación','Formador','Asesores capacitados','Registros'],d.caps.map(c=>h('tr',null,h('td',null,c.name),h('td',null,[...c.fm].join(', ')||'—'),h('td',null,c.set.size),h('td',null,c.n)))):h('p',{class:'hint'},'Aún no hay asesores en ese periodo.'))),
-    h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,'Por asesor'),
-      d.ases.length?tb(['Usuario E','Asesor','Coordinador','Región','N.º de capacitaciones','Cuáles'],d.ases.map(a=>h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,a.caps.size),h('td',null,[...a.caps].join(' · '))))):h('p',{class:'hint'},'Aún no hay asesores en ese periodo.'))));}
+  const csv=()=>{const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';const L=[['Usuario E','Asesor','Coordinador','Región','Capacitaciones'].map(esc).join(',')];for(const a of shown)L.push([a.user,a.name,a.coord,a.region,[...a.caps.values()].map(c=>c.n).join(' · ')].map(esc).join(','));
+    const txt='﻿'+L.join('\n');if(S.downloads)S.downloads.save({filename:'capacitaciones.csv',data:new Blob([txt],{type:'text/csv'})}).catch(()=>{});else{const a=h('a',{href:URL.createObjectURL(new Blob([txt],{type:'text/csv'})),download:'capacitaciones.csv'});document.body.append(a);a.click();a.remove();}};
+  const selName=S.capSel&&capMap.get(S.capSel)?capMap.get(S.capSel).name:'';
+  main.replaceChildren(
+    h('div',{class:'panel'},h('div',{class:'pad'},h('h2',null,'📊 Conteo de capacitaciones'),
+      h('p',{class:'hint'},'Elige una capacitación para ver solo a sus asesores, o déjalo en «Todas» para ver el panorama del mes.'),
+      h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},selM,selC,selO),
+      h('div',{class:'kpis',style:'margin:12px 0'},kp.map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))))),
+    h('div',{class:'cap-grid'},
+      S.capSel?null:h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Asesores por capacitación'),
+        capList.length?bars(capList.map(c=>[c.name+(c.fm.size?' · '+[...c.fm].join(', '):''),c.set.size]),Math.max(...capList.map(c=>c.set.size))):h('p',{class:'hint'},'Aún no hay asesores en este periodo.'),
+        capList.length?h('p',{class:'hint',style:'margin-top:8px'},'Usa «Todas las capacitaciones» arriba para ver solo una.'):null)),
+      h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por coordinador'),bars(grp(a=>a.coord).slice(0,8),Math.max(1,...grp(a=>a.coord).map(x=>x[1]))))),
+      h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por región'),bars(grp(a=>a.region),Math.max(1,...grp(a=>a.region).map(x=>x[1])))))),
+    h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,selName?'Asesores de «'+selName+'»':'Detalle por asesor'),
+      h('div',{class:'row',style:'gap:8px;flex-wrap:wrap;margin:8px 0'},inp,h('button',{class:'btn sm',onclick:csv},'Descargar lista (CSV)'),h('span',{class:'hint'},shown.length+' asesor'+(shown.length===1?'':'es'))),
+      shown.length?tb(selName?['Usuario E','Asesor','Coordinador','Región','Fecha']:['Usuario E','Asesor','Coordinador','Región','N.º','Capacitaciones'],shown.map(a=>selName?h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,[...a.caps.values()][0].f||'—')):h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,a.caps.size),h('td',null,[...a.caps.values()].map(c=>c.n).join(' · '))))):h('p',{class:'hint'},'No hay asesores para mostrar.'))));}
 function openNewSheet(){
   if(isFor()){openNewTraining();return;}
   if(!S.canCreate&&!S.mem){toast('No tienes permiso para crear hojas.','err');return;}
