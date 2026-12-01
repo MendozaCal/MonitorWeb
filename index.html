@@ -227,11 +227,16 @@ th{background:var(--hdr)}
 .top h1,.hello,.panel h2,.modal h2{font-family:Fraunces,Georgia,serif;letter-spacing:-.01em}
 .top h1::after{content:" 🎁"}
 .top h1::before{content:"❄ ";color:#ff5a67}
+/* ===== Marca (v32) ===== */
+.brand .sub{font-size:12px;color:var(--muted);margin-top:1px;font-weight:600;letter-spacing:.01em}
+:root[data-theme="dark"] .brand .sub{color:#b8c8e6}
+.copy{text-align:center;color:var(--muted);font-size:12px;padding:18px 0 22px}
+:root[data-theme="dark"] .copy{color:#b8c8e6;text-shadow:0 1px 6px rgba(0,0,0,.6)}
 </style>
 
 <div class="app">
   <div class="top">
-    <h1>Base de Asesores</h1>
+    <div class="brand"><h1>RADAR</h1><div class="sub">Registro, Análisis y Desempeño de Asesores en Revisión</div></div>
     <div class="right">
       <span class="status" id="status"><span class="dot busy"></span>Conectando…</span>
       <span class="status" id="who"></span>
@@ -247,6 +252,7 @@ th{background:var(--hdr)}
   <div class="tabs" id="tabs" role="tablist"></div>
   <div id="main"></div>
 </div>
+<div class="copy">© 2026 Pablo Mendoza · Todos los derechos reservados</div>
 <div id="modals"></div>
 <div id="toastbox"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -305,7 +311,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=31;
+const PAGE=100;const APP_V=32;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -322,21 +328,23 @@ const dlFor=(c,id)=>{const o=optList(c);return o?h('datalist',{id},o.map(x=>h('o
 const optErr=c=>'«'+c.label+'»: elige una de las opciones de la lista. Si falta una, pídele al administrador que la agregue.';
 const openPicker=i=>{try{if(i.showPicker)i.showPicker();}catch(e){}};
 /* Permisos por hoja: el admin edita todo; un editor solo sus propias hojas; «Asesores» y las hojas compartidas son de solo lectura para editores. */
-const COLLAB_IDS=['control','feedback_lote','feedback'];
+const COLLAB_IDS=['control','feedback_lote','feedback','control_formador'];
 const COLLAB_NAMES=['control','feedback','historial feedback'];
 const isCollab=sh=>!!sh&&!sh.owner&&sh.kind!=='master'&&(COLLAB_IDS.includes(sh.id)||COLLAB_NAMES.includes(nrm(sh.name))||!!sh.collab);
 /* Motivo 1 es obligatorio; el Motivo 2 solo se puede llenar cuando ya hay Motivo 1. */
 const motKeys=sh=>{const hs=sh.feedback?sh:(sh.batchOf?sheetById(sh.batchOf):null);return hs&&hs.feedback?{m1:hs.feedback.m1,m2:hs.feedback.m2}:null;};
 const m2Locked=(sh,r,c)=>{const k=motKeys(sh);return !!k&&c.key===k.m2&&String(r[k.m1]??'').trim()==='';};
 const fixMot=(sh,r)=>{const k=motKeys(sh);if(k){const a=String(r[k.m1]??'').trim(),b=String(r[k.m2]??'').trim();if(!a&&b){r[k.m1]=b;delete r[k.m2];}}return r;};
-const hideSheet=sh=>!!sh&&!S.isAdmin&&sh.kind!=='master'&&!sh.owner&&!isCollab(sh);
+/* Perfiles: Monitor (rol interno «editor») y Formador (rol interno «lector»). Solo comparten la hoja Asesores. */
+const isFor=()=>S.role==='lector';
+const hideSheet=sh=>{if(!sh||S.isAdmin||sh.kind==='master')return false;if(isFor())return sh.only!=='formador';return sh.only==='formador'||(!sh.owner&&!isCollab(sh));};
 const canS=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&!!sh.owner&&sh.owner===S.uid));
 /* canW: puede agregar filas. canRow: puede modificar esa fila. En hojas colaborativas (Control, Feedback) el editor agrega y solo modifica lo que subió él. */
-const canW=sh=>!!sh&&(S.isAdmin||(S.role==='editor'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback))));
-const canRow=(sh,r)=>!!sh&&(S.isAdmin||(S.role==='editor'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback&&!!r&&r._o===S.uid))));
-const ownerLabel=sh=>sh.owner?(sh.ownerName||'Editor'):'Compartida';
+const canW=sh=>!!sh&&(S.isAdmin||(isFor()&&sh.only==='formador'&&isCollab(sh))||(S.role==='editor'&&sh.only!=='formador'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback))));
+const canRow=(sh,r)=>!!sh&&(S.isAdmin||(isFor()&&sh.only==='formador'&&isCollab(sh)&&!!r&&r._o===S.uid)||(S.role==='editor'&&sh.only!=='formador'&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback&&!!r&&r._o===S.uid))));
+const ownerLabel=sh=>sh.owner?(sh.ownerName||'Monitor'):'Compartida';
 const ensureCfg=()=>{if(!S.config)S.config=defaultConfig();return S.config;};
-function addSheet(base){if(!S.isAdmin){base.owner=S.uid;base.ownerName=S.me||'Editor';(S.ucfg[S.uid]||(S.ucfg[S.uid]={sheets:[],rev:0})).sheets.push(base);}else ensureCfg().sheets.push(base);}
+function addSheet(base){if(!S.isAdmin){base.owner=S.uid;base.ownerName=S.me||'Monitor';(S.ucfg[S.uid]||(S.ucfg[S.uid]={sheets:[],rev:0})).sheets.push(base);}else ensureCfg().sheets.push(base);}
 function removeSheet(sh){const c=S.config;if(c)c.sheets=c.sheets.filter(x=>x.id!==sh.id);for(const k of Object.keys(S.ucfg))S.ucfg[k].sheets=(S.ucfg[k].sheets||[]).filter(x=>x.id!==sh.id);}
 const cleanSh=x=>{const y={...x};return y;};
 const sheetById=id=>sheets().find(s=>s.id===id);
@@ -503,15 +511,15 @@ function renderStatus(){
     S.mem?'Sin conexión: los cambios no se guardan':S.status==='busy'?'Guardando…':S.status==='err'?(S.err||'Error'):(S.canWrite?'Guardado':'Solo lectura'));}
 function ensureTab(){
   const cs=sheetById(S.tab);
-  const ok=S.tab==='conteo'||(S.tab==='inicio'&&(S.role==='editor'||S.isAdmin))||(!!cs&&!hideSheet(cs));
-  if(!ok)S.tab=S.role==='editor'?'inicio':(sheets().find(s=>s.kind!=='master')?.id||'dotacion');}
+  const ok=(S.tab==='conteo'&&!isFor())||S.tab==='inicio'||(!!cs&&!hideSheet(cs));
+  if(!ok)S.tab=S.role!=='admin'?'inicio':(sheets().find(s=>s.kind!=='master')?.id||'dotacion');}
 function setTab(t){S.tab=t;S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.noMot=false;S.page=1;S.sel=new Set();S.sort=null;S.colFs[S.tab]=S.colF;S.colF=S.colFs[t]||{};S.shellKey='';
   try{localStorage.setItem('ba_tab',t);}catch(e){}render();}
-const tabIcon=sh=>sh.kind==='master'?'👥 ':(sh.id==='control'||nrm(sh.name)==='control')?'🎯 ':sh.batchOf?'💬 ':sh.feedback?'🗂️ ':'📄 ';
+const tabIcon=sh=>sh.kind==='master'?'👥 ':sh.only==='formador'?'🧑‍🏫 ':(sh.id==='control'||nrm(sh.name)==='control')?'🎯 ':sh.batchOf?'💬 ':sh.feedback?'🗂️ ':'📄 ';
 function renderTabs(){
   const box=$('#tabs');box.replaceChildren();
-  const rank=sh=>sh.kind==='master'?0:((sh.id==='control'||nrm(sh.name)==='control')&&!sh.owner)?1:(sh.batchOf&&!sh.owner)?2:(sh.feedback&&!sh.owner)?3:5;
-  const items=sheets().filter(sh=>!hideSheet(sh)).map((sh,i)=>({sh,i,k:rank(sh)}));items.push({conteo:true,i:-1,k:4});if(S.role==='editor'||S.isAdmin)items.push({home:true,i:-2,k:-1});
+  const rank=sh=>sh.kind==='master'?0:sh.only==='formador'?1:((sh.id==='control'||nrm(sh.name)==='control')&&!sh.owner)?1:(sh.batchOf&&!sh.owner)?2:(sh.feedback&&!sh.owner)?3:5;
+  const items=sheets().filter(sh=>!hideSheet(sh)).map((sh,i)=>({sh,i,k:rank(sh)}));if(!isFor())items.push({conteo:true,i:-1,k:4});items.push({home:true,i:-2,k:-1});
   items.sort((a,b)=>a.k-b.k||a.i-b.i);
   for(const it of items){
     if(it.home){box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='inicio',onclick:()=>setTab('inicio')},'🏠 Inicio'));continue;}
@@ -541,7 +549,7 @@ function buildShell(sh){
   const note=sh.batchOf?'Lote de feedback que va rotando. Aquí ves si el asesor ya cometió el mismo motivo este mes (cuenta el historial). Cuando lo revises, pásalo al historial: no se duplican registros y estas filas aún no entran al Conteo mensual.':master?'Lista única de asesores. Las demás hojas toman de aquí el nombre, coordinador, piso y región; no hay que buscar nada.'
     :(sh.link?'Escribe solo el DNI o usuario: el nombre, coordinador, piso y región se completan solos desde Asesores.':'Hoja libre, sin enlace a Asesores.');
   const roNote=(canW(sh)&&isCollab(sh)&&!S.isAdmin)?' (Puedes agregar filas; solo modificas las que subiste tú.)':canW(sh)?'':(sh.feedback&&isCollab(sh)?' (Historial: solo lectura. El administrador lo gestiona.)':(master?' (Solo lectura: solo el administrador modifica esta lista.)':sh.owner?' (Solo lectura.)':' (Hoja compartida: solo lectura.)'));
-  const friendly=(!S.isAdmin)?(sh.batchOf?'Aquí cargas tu feedback. Cuando lo revises, pásalo al historial con el botón azul: solo se pasa lo que tú subiste.':(isCollab(sh)&&!sh.feedback&&!sh.multi)?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega los DNI y listo: el nombre y el coordinador salen solos. Para anotar un SOT, abre «Filtros y semanas» y elige la semana.':(sh.feedback?'Historial de feedback: aquí solo puedes mirar.':master?'Lista de todos los asesores: aquí solo puedes mirar.':(canW(sh)?null:'Aquí solo puedes mirar.'))):null;
+  const friendly=(!S.isAdmin)?(sh.batchOf?'Aquí cargas tu feedback. Cuando lo revises, pásalo al historial con el botón azul: solo se pasa lo que tú subiste.':sh.only==='formador'?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega el usuario E de cada uno y listo: el DNI, nombre, coordinador, piso y región salen solos.':(isCollab(sh)&&!sh.feedback&&!sh.multi)?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega los DNI y listo: el nombre y el coordinador salen solos. Para anotar un SOT, abre «Filtros y semanas» y elige la semana.':(sh.feedback?'Historial de feedback: aquí solo puedes mirar.':master?'Lista de todos los asesores: aquí solo puedes mirar.':(canW(sh)?null:'Aquí solo puedes mirar.'))):null;
   const search=h('input',{type:'search',id:'q',placeholder:'Buscar en la hoja…',value:S.q,'aria-label':'Buscar',oninput:e=>{S.q=e.target.value;S.page=1;renderTable();}});
   const lean=!S.isAdmin;const extra=h('div',{class:'bar',style:'display:contents'});extra.hidden=lean&&!S.showFilt;
   const bar=h('div',{class:'bar'},search);
@@ -560,7 +568,7 @@ function buildShell(sh){
         S.sort=(S.sort&&b.keys.includes(S.sort.key)&&!e.target.checked)?null:S.sort;renderTable();}}),'Sem '+b.label)));}
   bar.append(extra);
   if(lean&&isCollab(sh)&&!sh.feedback)bar.append(h('label',{class:'row'},h('input',{type:'checkbox',id:'mine',checked:S.mine,onchange:e=>{S.mine=e.target.checked;S.page=1;S.shellKey='';render();}}),'Solo mis filas'));
-  if(lean)bar.append(h('button',{class:'btn sm','aria-expanded':String(S.showFilt),onclick:()=>{S.showFilt=!S.showFilt;S.shellKey='';render();}},S.showFilt?'Ocultar filtros y semanas':'Filtros y semanas'));
+  if(lean)bar.append(h('button',{class:'btn sm','aria-expanded':String(S.showFilt),onclick:()=>{S.showFilt=!S.showFilt;S.shellKey='';render();}},S.showFilt?(sh.only==='formador'?'Ocultar filtros':'Ocultar filtros y semanas'):(sh.only==='formador'?'Filtros':'Filtros y semanas')));
   const acts=h('div',{class:'bar'});
   const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
   if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
@@ -853,14 +861,14 @@ function openImport(sh){
         ...(sh.multi?[['add','Agregar como registros nuevos (se omiten los duplicados exactos)']]:[['upsert','Actualizar los asesores que ya están y agregar los nuevos'],['add','Solo agregar los nuevos'],['update','Solo actualizar los que ya están']])
           .map(([v,l])=>h('label',{class:'opt'},h('input',{type:'radio',name:'mode',checked:st.mode===v,onchange:()=>{st.mode=v;}}),l)),
         sh.multi?null:h('label',{class:'opt'},h('input',{type:'checkbox',checked:st.clear,onchange:e=>{st.clear=e.target.checked;}}),'Las celdas vacías del Excel borran el dato actual (normalmente no)'));
-      const asg=needAssign?h('div',{class:'field',style:'background:var(--warn-bg);padding:10px;border-radius:8px'},h('label',{for:'selAsg'},'¿A qué editor le pertenecen estas filas?'),
-        h('select',{id:'selAsg',onchange:e=>{st.assign=e.target.value;}},[h('option',{value:''},st.eds.length?'— elige un editor —':'(no hay editores o cargando…)'),...st.eds.map(u=>h('option',{value:u.uid,selected:st.assign===u.uid},(u.nombre||u.usuario)+' ('+u.usuario+')'))]),
-        h('span',{class:'hint'},'Las filas aparecerán como suyas en su hoja Feedback y él podrá pasarlas al historial.')):null;
+      const asg=needAssign?h('div',{class:'field',style:'background:var(--warn-bg);padding:10px;border-radius:8px'},h('label',{for:'selAsg'},'¿A qué Monitor le pertenecen estas filas?'),
+        h('select',{id:'selAsg',onchange:e=>{st.assign=e.target.value;}},[h('option',{value:''},st.eds.length?'— elige un Monitor —':'(no hay Monitores o cargando…)'),...st.eds.map(u=>h('option',{value:u.uid,selected:st.assign===u.uid},(u.nombre||u.usuario)+' ('+u.usuario+')'))]),
+        h('span',{class:'hint'},'Las filas aparecerán como suyas en su hoja Feedback y podrá pasarlas al historial.')):null;
       m.setBody(ctrl,asg,h('p',{class:'hint'},'Revisa a qué columna va cada dato. Las columnas enlazadas (nombre, coordinador, piso…) no se importan: salen de Asesores. Si tu archivo trae DNI o usuario, úsalo para identificar al asesor.'),
         h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,h('th',null,'Columna del archivo'),h('th',null,'Ejemplo'),h('th',null,'Va a'))),h('tbody',null,rows))),modeBox);
       m.setActions([{label:'Atrás',onClick:()=>{st.stage=1;paint();}},{label:'Ver resumen',primary:true,onClick:()=>{
         if(!st.map.some(Boolean)){toast('Elige al menos una columna destino.','err');return;}
-        if(needAssign&&!st.assign){toast('Elige el editor al que pertenecerán las filas.','err');return;}
+        if(needAssign&&!st.assign){toast('Elige el Monitor al que pertenecerán las filas.','err');return;}
         st.plan=planImport(sh,s,st);st.stage=3;paint();}}]);
     }else{
       const p=st.plan;
@@ -932,7 +940,7 @@ function lookupToken(t){const x=getIdx();t=t.trim();if(!t)return null;
   return x.name.get(nName(t))||null;}
 function openQuickAdd(sh){
   const roles=getRoles(sh);
-  const ta=h('textarea',{rows:7,id:'qaTa',placeholder:'Un DNI o usuario por línea. Ejemplo:\n70868430\nE761723'});
+  const ta=h('textarea',{rows:7,id:'qaTa',placeholder:sh.only==='formador'?'Un usuario por línea. Ejemplo:\nE761723\nE762133':'Un DNI o usuario por línea. Ejemplo:\n70868430\nE761723'});
   const prev=h('div'),chk=h('input',{type:'checkbox',id:'qaForce',checked:true});
   const others=sheets().filter(s=>s.id!==sh.id&&s.kind!=='master'&&s.link);
   const selO=h('select',{id:'qaFrom','aria-label':'Copiar de otra hoja'},h('option',{value:''},'Copiar la lista de otra hoja…'),others.map(s=>h('option',{value:s.id},s.name)));
@@ -954,8 +962,8 @@ function openQuickAdd(sh){
       else{const k=/^E\d+$/i.test(i.t)?'user':/^\d+$/.test(i.t)?'doc':'name';const key=roles[k]||roles.doc||roles.user||roles.name;if(key)r[key]=i.t.trim();}
       rows.push(stamp(r));n++;}
     persist(sh.id,true);S.page=Math.max(1,Math.ceil(rows.length/PAGE));m.close();refresh();toast('Se agregaron '+n+' asesores.');};
-  const m=modal({title:'Agregar asesores a «'+sh.name+'»',sub:'Paso 1: pega los DNI o usuarios, uno por línea (puedes copiarlos desde Excel). Paso 2: revisa la lista. Paso 3: pulsa «Agregar».',body:[
-    h('div',{class:'field'},h('label',{for:'qaTa'},'DNI o usuarios'),ta),
+  const m=modal({title:'Agregar asesores a «'+sh.name+'»',sub:'Paso 1: pega '+(sh.only==='formador'?'los usuarios E':'los DNI o usuarios')+', uno por línea (puedes copiarlos desde Excel). Paso 2: revisa la lista. Paso 3: pulsa «Agregar».',body:[
+    h('div',{class:'field'},h('label',{for:'qaTa'},sh.only==='formador'?'Usuarios (E…)':'DNI o usuarios'),ta),
     others.length?h('div',{class:'row'},selO,h('button',{class:'btn sm',onclick:()=>{const o=sheetById(selO.value);if(!o)return;const ro=getRoles(o);
       const lines=(S.data[o.id]||[]).map(r=>{const p=resolveRow(o,r);return p?(p.documento||p.usuario):(r[ro.doc]||r[ro.user]||'');}).filter(Boolean);
       ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');calc();}},'Cargar lista')):null,
@@ -1055,7 +1063,7 @@ function openBulk(sh){
 /* ---- Inicio (editores) y ayuda ---- */
 /* ---- Enlaces (formularios y archivos) ---- */
 const DEFAULT_LINKS=[{"id": "l1", "label": "ACTIVACIONES", "url": "https://forms.office.com/r/rJ1eTPKdJE", "g": "control"}, {"id": "l2", "label": "VALIDACIONES", "url": "https://forms.office.com/r/BBwptU2V5P", "g": "control"}, {"id": "l3", "label": "PROGRAMACIONES", "url": "https://forms.office.com/r/YJ9viCHQP6", "g": "control"}, {"id": "l4", "label": "MESA DE REPRO", "url": "https://forms.cloud.microsoft/r/vCN6p9gmr3", "g": "control"}, {"id": "l5", "label": "SEGUIMIENTO", "url": "https://forms.office.com/r/cEADi79n0K", "g": "control"}, {"id": "l6", "label": "FB FORMS", "url": "https://forms.office.com/r/iLtQ5AXnVC", "g": "feedback"}, {"id": "l7", "label": "BASE CALIDAD", "url": "https://globalhitss-my.sharepoint.com/:x:/r/personal/vargasjoi_hitss_com/_layouts/15/doc2.aspx?sourcedoc=%7BEBEDBB9A-1FC0-4AF7-BFC8-9DA49884F8A0%7D&file=BASE%20CALIDAD.xlsx&action=default&mobileredirect=true&DefaultItemOpen=1&wdExp=TEAMS-TREATMENT&web=1&ovuser=5fd5460a-b425-49de-9bd0-fcd26270d30c%2Cmendozapa%40hitss.com", "g": "otros"}, {"id": "l8", "label": "DOTACIÓN", "url": "https://globalhitss-my.sharepoint.com/:x:/r/personal/ciurlizzae_hitss_com/_layouts/15/doc2.aspx?sourcedoc=%7B70E908E4-AB44-43FE-8C71-23F36E72E1B9%7D&file=DOTACION%20RESTAURADA.xlsx&action=default&mobileredirect=true&DefaultItemOpen=1&web=1&ovuser=5fd5460a-b425-49de-9bd0-fcd26270d30c%2Cmendozapa%40hitss.com", "g": "otros"}, {"id": "l9", "label": "ANALISIS", "url": "https://globalhitss-my.sharepoint.com/:x:/r/personal/vargasjoi_hitss_com/_layouts/15/doc2.aspx?sourcedoc=%7BFBA25AEF-B515-4587-B60E-1878E86AB294%7D&file=BD_Rechazos%20v2.xlsx&action=default&mobileredirect=true&wdExp=TEAMS-TREATMENT&web=1&xsdata=MDV8MDJ8fGQxNmEzM2U5NDAyMTQyMzZhMWY3MDhkZjRlMjljNGZjfDVmZDU0NjBhYjQyNTQ5ZGU5YmQwZmNkMjYyNzBkMzBjfDB8MHw2MzkzMTU2MTM0MTU0MTkzOTl8VW5rbm93bnxWR1ZoYlhOVFpXTjFjbWwwZVZObGNuWnBZMlY4ZXlKRFFTSTZJbFJsWVcxelgwRlVVRk5sY25acFkyVmZVMUJQVEU5R0lpd2lWaUk2SWpBdU1DNHdNREF3SWl3aVVDSTZJbGRwYmpNeUlpd2lRVTRpT2lKUGRHaGxjaUlzSWxkVUlqb3hNWDA9fDF8TDJOb1lYUnpMekU1T2pnd01EZGhZekZqTFdFMlpERXROR1V4WWkxaE5UWmpMV1EzWWpNMk5XVmhNekEyT0Y5aFlqRTJaakExTUMwd01qUmpMVFJtWVdJdFlqYzRNQzB4T1Rjek5qUmxOVGRpTWpGQWRXNXhMbWRpYkM1emNHRmpaWE12YldWemMyRm5aWE12TVRjNU5UazJORFUwTVRBek9RPT18MmM1MGI5MzdmMGIyNDYxNTE3NTUwOGRmNGUyOWM0ZmN8ODkwMDJhYjQzZjQ2NDc1MWFiODIwZGRiYTZmMWZkM2U%3D&sdata=aEQyOGVldzZlb2pnMnBMMWZIbWUrR3RlRHNKZ2xIVHZCbXBPTEt1aGJnYz0%3D&ovuser=5fd5460a-b425-49de-9bd0-fcd26270d30c%2Cmendozapa%40hitss.com", "g": "otros"}];
-const LINK_GROUPS=[['control','Hoja Control'],['feedback','Hoja Feedback'],['otros','Solo en Inicio (archivos)']];
+const LINK_GROUPS=[['control','Hoja Control (Monitor)'],['feedback','Hoja Feedback (Monitor)'],['formador','Solo Formadores (Inicio)'],['otros','Archivos (todos, en Inicio)']];
 const getLinks=()=>(S.config&&Array.isArray(S.config.links))?S.config.links:DEFAULT_LINKS;
 const okUrl=u=>/^https:\/\//i.test(String(u||'').trim());
 const linkBtn=x=>okUrl(x.url)?h('a',{class:'btn',href:x.url,target:'_blank',rel:'noopener noreferrer',style:'text-decoration:none',title:'Se abre en una pestaña nueva'},(x.g==='otros'?'📁 ':'📝 ')+x.label):null;
@@ -1115,27 +1123,32 @@ function renderHome(){
   const mine=x=>x?(S.data[x.id]||[]).filter(r=>r._o===S.uid).length:0;
   const noMotN=()=>{if(!fbk)return 0;const k=motKeys(fbk);return k?(S.data[fbk.id]||[]).filter(r=>r._o===S.uid&&String(r[k.m1]??'').trim()==='').length:0;};
   const card=(ic,title,desc,btn,on,badge,dis)=>h('div',{class:'home-card'},h('div',{class:'ic','aria-hidden':'true'},ic),h('h3',null,title),h('p',{class:'hint'},desc),badge?h('span',{class:'pill info',style:'align-self:flex-start'},badge):null,h('button',{class:'btn primary big',disabled:!!dis,onclick:on},btn));
-  const cards=[
+  const cfm=sheets().find(x=>x.only==='formador'&&!x.owner);
+  const cardsF=[card('➕','Agregar mis asesores','Escribe o pega el usuario E de cada asesor. El DNI, nombre, coordinador, piso y región salen solos.','Agregar asesores',()=>{if(goSheet(cfm))openQuickAdd(cfm);},cfm?mine(cfm)+' asesores tuyos':'',!cfm),
+    card('🧑‍🏫','Ver mis asesores','Abre tu lista. Solo puedes modificar lo que agregaste tú.','Ir a mi hoja',()=>{S.mine=true;goSheet(cfm);},'',!cfm),
+    card('👥','Consultar Asesores','La lista general de asesores, con su coordinador, piso y región.','Ver Asesores',()=>setTab('dotacion'),'',false)];
+  const cards=isFor()?cardsF:[
     card('➕','Agregar mis asesores','Pega los DNI de los asesores que supervisas. El nombre y el coordinador salen solos.','Agregar asesores',()=>{if(goSheet(ctl))openQuickAdd(ctl);},ctl?mine(ctl)+' asesores tuyos':'',!ctl),
     card('📝','Anotar SOT / ticket de la semana','Abre tus asesores y escribe el SOT, ticket, ID y fecha. Marca la semana que quieres ver.','Ir a mis asesores',()=>{S.mine=true;S.showFilt=true;goSheet(ctl);},'',!ctl),
     card('📋','Cargar mi feedback','Registra un feedback nuevo. El motivo se elige de una lista.','Nuevo feedback',()=>{if(goSheet(fbk))openRowForm(fbk);},fbk?mine(fbk)+' por pasar':'',!fbk),
     card('📤','Pasar mi feedback al historial','Cuando termines de revisar tu feedback, mándalo al historial. Solo se pasa lo que tú subiste.','Pasar al historial',()=>{if(goSheet(fbk))openPass(fbk);},'',!fbk),
     card('📊','Ver el conteo del mes','Mira cuántos errores tiene cada asesor y si se repiten.','Ver conteo mensual',()=>setTab('conteo'),'',false)];
-  const lk=getLinks(),grp=(g,t)=>{const a=lk.filter(x=>x.g===g).map(linkBtn).filter(Boolean);return a.length?h('div',{style:'margin-bottom:10px'},h('div',{class:'hint',style:'font-weight:600;margin-bottom:4px'},t),h('div',{class:'bar',style:'gap:6px'},a)):null;};
-  const lkPanel=h('div',{class:'pad'},h('h3',null,'Formularios y archivos'),grp('control','Control'),grp('feedback','Feedback'),grp('otros','Archivos'),lk.length?null:h('p',{class:'hint'},'Aún no hay enlaces.'),S.isAdmin?h('button',{class:'btn',onclick:openLinks},'Añadir o quitar enlaces'):null);
-  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',{class:'hello'},(new Date().getHours()<12?'🎅 Buenos días, ':new Date().getHours()<19?'🎄 Buenas tardes, ':'🌟 Buenas noches, ')+(S.me||'bienvenido')),S.isAdmin?null:h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mine(ctl)),h('span',null,'asesores tuyos')),h('div',{class:'kpi'},h('b',null,mine(fbk)),h('span',null,'feedbacks por pasar')),h('div',{class:'kpi pop'},h('b',null,noMotN()),h('span',null,'sin Motivo 1'),noMotN()?h('button',{class:'btn sm',style:'margin-top:6px',onclick:()=>{S.noMot=true;S.mine=true;goSheet(fbk);}},'Completar'):null)),h('p',{class:'hint'},S.isAdmin?'Aquí puedes administrar los formularios y archivos que ven todos.':'¿Qué quieres hacer hoy? Elige una opción. Si te pierdes, pulsa «¿Cómo se usa?» arriba.')),S.isAdmin?null:h('div',{class:'home'},cards)),h('div',{class:'panel',style:'margin-top:12px'},lkPanel));}
+  const lk=getLinks().filter(x=>S.isAdmin||(isFor()?(x.g==='formador'||x.g==='otros'):x.g!=='formador')),grp=(g,t)=>{const a=lk.filter(x=>x.g===g).map(linkBtn).filter(Boolean);return a.length?h('div',{style:'margin-bottom:10px'},h('div',{class:'hint',style:'font-weight:600;margin-bottom:4px'},t),h('div',{class:'bar',style:'gap:6px'},a)):null;};
+  const lkPanel=h('div',{class:'pad'},h('h3',null,'Formularios y archivos'),grp('control','Control'),grp('feedback','Feedback'),grp('formador','Formadores'),grp('otros','Archivos'),lk.length?null:h('p',{class:'hint'},'Aún no hay enlaces.'),S.isAdmin?h('button',{class:'btn',onclick:openLinks},'Añadir o quitar enlaces'):null);
+  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',{class:'hello'},(new Date().getHours()<12?'🎅 Buenos días, ':new Date().getHours()<19?'🎄 Buenas tardes, ':'🌟 Buenas noches, ')+(S.me||'bienvenido')),S.isAdmin?null:isFor()?h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mine(cfm)),h('span',null,'asesores tuyos'))):h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mine(ctl)),h('span',null,'asesores tuyos')),h('div',{class:'kpi'},h('b',null,mine(fbk)),h('span',null,'feedbacks por pasar')),h('div',{class:'kpi pop'},h('b',null,noMotN()),h('span',null,'sin Motivo 1'),noMotN()?h('button',{class:'btn sm',style:'margin-top:6px',onclick:()=>{S.noMot=true;S.mine=true;goSheet(fbk);}},'Completar'):null)),h('p',{class:'hint'},S.isAdmin?'Aquí puedes administrar los formularios y archivos que ven todos.':'¿Qué quieres hacer hoy? Elige una opción. Si te pierdes, pulsa «¿Cómo se usa?» arriba.')),S.isAdmin?null:h('div',{class:'home'},cards)),h('div',{class:'panel',style:'margin-top:12px'},lkPanel));}
 function openHelp(){
+  const stepsF=isFor();
   const step=(n,t,d)=>h('div',{class:'hstep'},h('b',null,n),h('div',null,h('div',{style:'font-weight:600'},t),h('div',{class:'hint'},d)));
   const m=modal({title:'¿Cómo se usa?',sub:'Cuatro pasos para el trabajo de todos los días.',wide:true,body:[
-    step('1','Agrega tus asesores','En «Inicio» pulsa «Agregar asesores». Pega los DNI (uno por línea) y pulsa Agregar. Si algún DNI ya lo subió otra persona, te avisa en rojo.'),
+    ...(stepsF?[step('1','Agrega tus asesores','En «Inicio» pulsa «Agregar asesores». Pega los usuarios E (uno por línea) y pulsa Agregar. Los demás datos salen solos. Si alguno ya lo subió otra persona, te avisa en rojo.'),step('2','Consulta Asesores','En «Asesores» ves la lista general. La actualiza el administrador y se ve igual para todos.')]:[step('1','Agrega tus asesores','En «Inicio» pulsa «Agregar asesores». Pega los DNI (uno por línea) y pulsa Agregar. Si algún DNI ya lo subió otra persona, te avisa en rojo.'),
     step('2','Anota las revisiones','Entra a «Control», pulsa «Filtros y semanas» y marca la semana. Escribe el SOT, ticket, ID y fecha haciendo clic en la celda. Solo puedes cambiar las filas que subiste tú.'),
     step('3','Carga y pasa tu feedback','En «Feedback» agrega tu registro (el motivo se elige de una lista) y, al terminar, pulsa «Pasar al historial». Solo pasa lo tuyo.'),
-    step('4','Mira el conteo','En «Conteo mensual» ves cuántos errores tiene cada asesor y quién calificó.'),
+    step('4','Mira el conteo','En «Conteo mensual» ves cuántos errores tiene cada asesor y quién calificó.')]),
     step('⌨️','Atajos para ir más rápido','Flechas y Tab para moverte entre celdas · Enter para editar · escribe directo para reemplazar · Ctrl+C copia la celda · Delete la borra · Esc cancela.'),
     h('p',{class:'hint'},'Todo se guarda solo. Los filtros y las semanas que muestras u ocultas solo cambian lo que ves tú, no lo que ven los demás.')],actions:[]});
   m.setActions([{label:'Entendido',primary:true,onClick:()=>m.close()}]);}
 $('#btnHelp').addEventListener('click',openHelp);
-if(window.APP_NAME){document.title=window.APP_NAME;const t=document.querySelector('.top h1');if(t)t.textContent=window.APP_NAME;}
+{const nm=window.APP_NAME||'RADAR',sb=window.APP_SUB||'Registro, Análisis y Desempeño de Asesores en Revisión';document.title=nm;const t=document.querySelector('.top h1'),u=document.querySelector('.top .sub');if(t)t.textContent=nm;if(u)u.textContent=sb;}
 {const root=document.documentElement,bt=$('#btnTheme');const cur=()=>root.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
   try{const t=localStorage.getItem('ba_theme');if(t)root.setAttribute('data-theme',t);}catch(e){}
   const paintT=()=>{bt.textContent=cur()==='dark'?'☀️':'🌙';};paintT();
@@ -1160,7 +1173,7 @@ function openMotivos(){
     ensureCfg().motivos=list;m.close();await saveConfig();toast('Opciones guardadas ('+list.length+').');}}]);}
 
 /* ---- Eliminar hoja ---- */
-const STD_SHEETS=[{"id": "feedback", "name": "Historial Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "feedback": {"sot": "sot", "user": "usuario", "date": "fecha", "m1": "motivo", "m2": "motivo2"}, "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}, {"id": "feedback_lote", "name": "Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "batchOf": "feedback", "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}];
+const STD_SHEETS=[{"id": "control_formador", "name": "Control Formador", "kind": "sheet", "link": true, "multi": false, "countBase": false, "collab": true, "only": "formador", "columns": [{"key": "usuario", "label": "USUARIO E", "type": "text", "role": "user"}, {"key": "d_doc", "label": "DNI", "type": "text", "derived": "documento"}, {"key": "d_nombre", "label": "ASESOR", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_region", "label": "REGIÓN", "type": "text", "derived": "region"}]}, {"id": "feedback", "name": "Historial Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "feedback": {"sot": "sot", "user": "usuario", "date": "fecha", "m1": "motivo", "m2": "motivo2"}, "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}, {"id": "feedback_lote", "name": "Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "batchOf": "feedback", "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}];
 /* Encabezados de Feedback / Historial iguales a los del Excel de calidad. */
 function fbHdr(sh){
   if(!sh||sh.kind==='master'||sh.owner||!(sh.feedback||sh.batchOf)||sh.hdrV>=3)return false;
@@ -1477,7 +1490,7 @@ function exportConteo(d,mot){
 $('#btnAll').addEventListener('click',()=>exportSheets(sheets()));
 $('#btnBackup').addEventListener('click',()=>openBackup());
 /* ---- Cuenta y usuarios (solo cuando hay inicio de sesión propio) ---- */
-const ROLES=[['admin','Administrador'],['editor','Editor'],['lector','Solo lectura'],['none','Desactivado']];
+const ROLES=[['admin','Administrador'],['editor','Monitor'],['lector','Formador'],['none','Desactivado']];
 const roleName=v=>(ROLES.find(r=>r[0]===v)||[0,v])[1];
 const authMsg=e=>{const c=e&&e.code;return c==='auth/email-already-in-use'?'Ese usuario ya existe.':c==='auth/weak-password'?'La contraseña debe tener al menos 6 caracteres.':(c==='auth/wrong-password'||c==='auth/invalid-credential')?'La contraseña actual no es correcta.':c==='permission-denied'||c==='invalid_argument'?'No tienes permiso para hacer esto.':(e&&e.message)||'No se pudo completar la acción.';};
 function setupAccountUI(){
@@ -1558,17 +1571,17 @@ async function boot(){
   S.auth=await use('auth');S.users=await use('users');
   if(S.user){try{const c=await S.user.can('data.write');S.canWrite=c!==false;}catch(e){}try{S.canStruct=!!(await S.user.canEdit());}catch(e){}
     try{const me=S.user.me?await S.user.me():null;S.me=(me&&me.name)||'';S.uid=(me&&me.id)||'';}catch(e){S.me='';}
-    S.isAdmin=S.auth?S.auth.role==='admin':S.canStruct;S.role=S.isAdmin?'admin':(S.canWrite?'editor':'lector');S.canCreate=S.role!=='lector';
-    S.mine=!S.isAdmin;S.showFilt=S.isAdmin;if(S.role==='editor')S.tab='inicio';}
+    S.isAdmin=S.auth?S.auth.role==='admin':S.canStruct;S.role=S.isAdmin?'admin':(((S.auth&&S.auth.role)==='lector')||!S.canWrite?'lector':'editor');S.canCreate=S.role!=='lector';
+    S.mine=!S.isAdmin;S.showFilt=S.isAdmin;if(S.role!=='admin')S.tab='inicio';}
   setupAccountUI();
   {const w=$('#who');if(w)w.textContent=(w.textContent?w.textContent+' · ':'')+'v'+APP_V;}
   if(S.db&&!(window.SHIM_VERSION>=5))$('#banner').replaceChildren(h('div',{class:'banner'},'⚠ Falta actualizar el archivo claude-shim.js en GitHub (versión nueva). Hasta entonces algunas hojas pueden verse vacías o no guardar.'));
   if(!S.db){S.mem=true;S.config=defaultConfig();S.cfgLoaded=true;S.data.dotacion=[];
     $('#banner').replaceChildren(h('div',{class:'banner'},'No hay conexión con la base de datos (¿iniciaste sesión?). Puedes probar la página, pero los cambios no se guardan.'));
     ensureTab();render();return;}
-  if(!S.canWrite)$('#banner').replaceChildren(h('div',{class:'banner'},'Tienes acceso de solo lectura. Pide permiso de colaborador para modificar datos.'));
+  if(!S.canWrite&&!isFor())$('#banner').replaceChildren(h('div',{class:'banner'},'Tienes acceso de solo lectura. Pide permiso de colaborador para modificar datos.'));
   ensureTab();render();subscribe();
-  if(S.role==='editor'){let seen='1';try{seen=localStorage.getItem('ba_help_'+S.uid);}catch(e){}if(!seen){try{localStorage.setItem('ba_help_'+S.uid,'1');}catch(e){}setTimeout(openHelp,600);}}}
+  if(S.role!=='admin'){let seen='1';try{seen=localStorage.getItem('ba_help_'+S.uid);}catch(e){}if(!seen){try{localStorage.setItem('ba_help_'+S.uid,'1');}catch(e){}setTimeout(openHelp,600);}}}
 window.__app={S,render};
 boot();
 })();
