@@ -317,7 +317,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=33;
+const PAGE=100;const APP_V=34;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -520,7 +520,7 @@ function ensureTab(){
   const cs=sheetById(S.tab);
   const ok=(S.tab==='conteo'&&!isFor())||(S.tab==='capconteo'&&(isFor()||S.isAdmin))||S.tab==='inicio'||(!!cs&&!hideSheet(cs));
   if(!ok)S.tab=S.role!=='admin'?'inicio':(sheets().find(s=>s.kind!=='master')?.id||'dotacion');}
-function setTab(t){S.tab=t;if(S.isAdmin){const x=sheetById(t);const g=(t==='capconteo'||(x&&x.fm))?'formador':(t==='conteo'||(x&&x.kind!=='master'))?'monitor':null;if(g){S.grp=g;try{localStorage.setItem('ba_grp',g);}catch(e){}}}S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.noMot=false;S.page=1;S.sel=new Set();S.sort=null;S.colFs[S.tab]=S.colF;S.colF=S.colFs[t]||{};S.shellKey='';
+function setTab(t){S.tab=t;if(S.isAdmin){const x=sheetById(t);const g=(t==='capconteo'||(x&&isFm(x)))?'formador':(t==='conteo'||(x&&x.kind!=='master'))?'monitor':null;if(g){S.grp=g;try{localStorage.setItem('ba_grp',g);}catch(e){}}}S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.noMot=false;S.page=1;S.sel=new Set();S.sort=null;S.colFs[S.tab]=S.colF;S.colF=S.colFs[t]||{};S.shellKey='';
   try{localStorage.setItem('ba_tab',t);}catch(e){}render();}
 const tabIcon=sh=>sh.kind==='master'?'👥 ':isFm(sh)?'🧑‍🏫 ':(sh.id==='control'||nrm(sh.name)==='control')?'🎯 ':sh.batchOf?'💬 ':sh.feedback?'🗂️ ':'📄 ';
 function renderTabs(){
