@@ -12,7 +12,7 @@
 <title>Base de Asesores</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Fraunces:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
 <style>
 /* Layout: barra superior fija, pestañas por hoja, una barra de herramientas y la tabla ocupando el ancho. Verde azulado sobrio, sin adornos. */
 :root{
@@ -189,8 +189,8 @@ a.btn{color:var(--accent)}
 :root{--bg:#fbf6ee;--panel:#ffffff;--ink:#2a1a1a;--muted:#6f5b57;--line:#ecdcd2;--hdr:#fdeceb;--alt:#fffaf4;
   --accent:#c62828;--accent-ink:#ffffff;--accent-soft:#fde4e2;--sel:#e9f5ea;--pop:#1b7a3e;--pop-soft:#dff3e4;--gold:#e0a82e;
   --shadow:0 14px 40px rgba(120,30,30,.2)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f2a1c;--panel:#16372a;--ink:#fdf3ea;--muted:#c3d6c8;--line:#27503c;--hdr:#1e4533;--alt:#133024;--accent:#ff6b5e;--accent-ink:#2a0905;--accent-soft:#4a2424;--sel:#1f4a35;--pop:#7be0a0;--pop-soft:#1f4a35}}
-:root[data-theme="dark"]{--bg:#0f2a1c;--panel:#16372a;--ink:#fdf3ea;--muted:#c3d6c8;--line:#27503c;--hdr:#1e4533;--alt:#133024;--accent:#ff6b5e;--accent-ink:#2a0905;--accent-soft:#4a2424;--sel:#1f4a35;--pop:#7be0a0;--pop-soft:#1f4a35}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#08142a;--panel:#0e1d36;--ink:#eaf1ff;--muted:#9fb2d3;--line:#223a60;--hdr:#15294d;--alt:#0b182f;--accent:#ff5a67;--accent-ink:#ffffff;--accent-soft:#3a1c2e;--sel:#14325e;--pop:#6fe3a0;--pop-soft:#10382f;--shadow:0 18px 50px rgba(0,0,0,.5)}}
+:root[data-theme="dark"]{--bg:#08142a;--panel:#0e1d36;--ink:#eaf1ff;--muted:#9fb2d3;--line:#223a60;--hdr:#15294d;--alt:#0b182f;--accent:#ff5a67;--accent-ink:#ffffff;--accent-soft:#3a1c2e;--sel:#14325e;--pop:#6fe3a0;--pop-soft:#10382f;--shadow:0 18px 50px rgba(0,0,0,.5)}
 :root[data-theme="light"]{--bg:#fbf6ee;--panel:#ffffff;--ink:#2a1a1a;--muted:#6f5b57;--line:#ecdcd2;--hdr:#fdeceb;--alt:#fffaf4;--accent:#c62828;--accent-ink:#ffffff;--accent-soft:#fde4e2;--sel:#e9f5ea;--pop:#1b7a3e;--pop-soft:#dff3e4}
 body{background:radial-gradient(900px 420px at 0% -10%,var(--accent-soft),transparent 60%),radial-gradient(900px 420px at 100% -10%,var(--pop-soft),transparent 60%),var(--bg);background-attachment:fixed}
 .top h1{color:var(--accent)}
@@ -214,6 +214,19 @@ th{background:var(--hdr)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #snow i{color:#fff}}
 :root[data-theme="dark"] #snow i{color:#fff}
 @media (prefers-reduced-motion:reduce){#snow{display:none}}
+/* ===== Noche navideña (v30) ===== */
+:root[data-theme="dark"] body{background:transparent!important}
+:root[data-theme="dark"] .panel{background:rgba(9,21,42,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-color:rgba(255,255,255,.08);box-shadow:0 14px 40px rgba(0,0,0,.4)}
+:root[data-theme="dark"] .top h1{color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.5)}
+:root[data-theme="dark"] .top .hint,:root[data-theme="dark"] .top .pill{color:var(--ink)}
+:root[data-theme="dark"] .tab{background:rgba(9,21,42,.78);border-color:rgba(255,255,255,.1);color:#cfe0ff}
+:root[data-theme="dark"] .btn{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:var(--ink)}
+:root[data-theme="dark"] .btn.primary{background:linear-gradient(135deg,#dc3545,#f0525e);color:#fff;border-color:transparent}
+:root[data-theme="dark"] a.btn{color:#cfe0ff}
+:root[data-theme="dark"] input[type=text],:root[data-theme="dark"] input[type=search],:root[data-theme="dark"] input[type=date],:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{background:#0a1a33;color:var(--ink);border-color:#27406a}
+.top h1,.hello,.panel h2,.modal h2{font-family:Fraunces,Georgia,serif;letter-spacing:-.01em}
+.top h1::after{content:" 🎁"}
+.top h1::before{content:"❄ ";color:#ff5a67}
 </style>
 
 <div class="app">
@@ -292,7 +305,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=29;
+const PAGE=100;const APP_V=31;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -1122,11 +1135,13 @@ function openHelp(){
     h('p',{class:'hint'},'Todo se guarda solo. Los filtros y las semanas que muestras u ocultas solo cambian lo que ves tú, no lo que ven los demás.')],actions:[]});
   m.setActions([{label:'Entendido',primary:true,onClick:()=>m.close()}]);}
 $('#btnHelp').addEventListener('click',openHelp);
+if(window.APP_NAME){document.title=window.APP_NAME;const t=document.querySelector('.top h1');if(t)t.textContent=window.APP_NAME;}
 {const root=document.documentElement,bt=$('#btnTheme');const cur=()=>root.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
   try{const t=localStorage.getItem('ba_theme');if(t)root.setAttribute('data-theme',t);}catch(e){}
   const paintT=()=>{bt.textContent=cur()==='dark'?'☀️':'🌙';};paintT();
   {const sn=document.createElement('div');sn.id='snow';sn.setAttribute('aria-hidden','true');
     for(let i=0;i<26;i++){const f=document.createElement('i');f.textContent=i%5===0?'❄':'•';const sz=8+Math.random()*14;f.style.cssText='left:'+(Math.random()*100)+'vw;font-size:'+sz+'px;animation-duration:'+(9+Math.random()*12)+'s;animation-delay:-'+(Math.random()*18)+'s;--dx:'+(-40+Math.random()*80)+'px';sn.append(f);}
+    {const o=document.getElementById('snow0');if(o)o.remove();}
     let on=true;try{on=localStorage.getItem('ba_snow')!=='0';}catch(e){}
     if(on)document.body.append(sn);
     const sb=document.createElement('button');sb.className='btn sm';sb.textContent='❄️';sb.title='Activar o quitar la nieve';sb.setAttribute('aria-label','Nieve');
@@ -1547,7 +1562,7 @@ async function boot(){
     S.mine=!S.isAdmin;S.showFilt=S.isAdmin;if(S.role==='editor')S.tab='inicio';}
   setupAccountUI();
   {const w=$('#who');if(w)w.textContent=(w.textContent?w.textContent+' · ':'')+'v'+APP_V;}
-  if(S.db&&!(window.SHIM_VERSION>=4))$('#banner').replaceChildren(h('div',{class:'banner'},'⚠ Falta actualizar el archivo claude-shim.js en GitHub (versión nueva). Hasta entonces algunas hojas pueden verse vacías o no guardar.'));
+  if(S.db&&!(window.SHIM_VERSION>=5))$('#banner').replaceChildren(h('div',{class:'banner'},'⚠ Falta actualizar el archivo claude-shim.js en GitHub (versión nueva). Hasta entonces algunas hojas pueden verse vacías o no guardar.'));
   if(!S.db){S.mem=true;S.config=defaultConfig();S.cfgLoaded=true;S.data.dotacion=[];
     $('#banner').replaceChildren(h('div',{class:'banner'},'No hay conexión con la base de datos (¿iniciaste sesión?). Puedes probar la página, pero los cambios no se guardan.'));
     ensureTab();render();return;}
