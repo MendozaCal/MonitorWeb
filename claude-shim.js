@@ -2,7 +2,7 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
-  window.SHIM_VERSION = 6;
+  window.SHIM_VERSION = 7;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
@@ -107,7 +107,7 @@ html{background:#07122a}
     await ready;
     const c = card();
     const lab = t => el("label", "display:block;font-weight:700;font-size:14px;margin:0 0 6px", t);
-    const u = el("input", INPUT), p = el("input", INPUT), err = el("p", "color:#ff8a8a;min-height:18px;margin:0 0 8px;font-size:14px");
+    const u = el("input", INPUT), p = el("input", INPUT), err = el("p", "color:#ff8a8a;min-height:18px;margin:0 0 8px;font-size:14px", NOTICE);
     u.placeholder = "Tu usuario"; u.autocomplete = "username"; u.setAttribute("aria-label", "Usuario"); u.autocapitalize = "none";
     p.placeholder = "Tu contraseña"; p.type = "password"; p.autocomplete = "current-password"; p.setAttribute("aria-label", "Contraseña");
     const show = el("label", "display:flex;gap:8px;align-items:center;font-size:14px;margin:-4px 0 14px;cursor:pointer"); const cb = el("input"); cb.type = "checkbox"; cb.onchange = () => { p.type = cb.checked ? "text" : "password"; }; show.append(cb, document.createTextNode("Mostrar contraseña"));
@@ -122,6 +122,24 @@ html{background:#07122a}
     };
     c.append(brand(), el("h1", SERIF + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), el("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador."), f, el("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador."), el("p", "margin:14px 0 0;text-align:center;color:#7f93b8;font-size:12px", "© 2026 Pablo Mendoza · Todos los derechos reservados"));
     box(c); u.focus();
+  }
+  // Sesión única: si la misma cuenta entra en otro dispositivo, la anterior se cierra.
+  let NOTICE = (() => { try { const v = sessionStorage.getItem("ba_kick") || ""; sessionStorage.removeItem("ba_kick"); return v; } catch (e) { return ""; } })(), unSes = null;
+  const myId = (() => { try { let v = localStorage.getItem("ba_sid"); if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("ba_sid", v); } return v; } catch (e) { return Math.random().toString(36).slice(2); } })();
+  async function claimSession(uid) {
+    if (unSes) { unSes(); unSes = null; }
+    const ref = fs.doc("sessions/" + uid);
+    try { await ref.set({ sid: myId, at: firebase.firestore.FieldValue.serverTimestamp(), ua: String(navigator.userAgent || "").slice(0, 160) }); }
+    catch (e) { return; } /* sin reglas publicadas: no se bloquea el ingreso */
+    unSes = ref.onSnapshot(s => {
+      if (s.metadata.fromCache || s.metadata.hasPendingWrites || !s.exists) return;
+      const d = s.data();
+      if (d && d.sid && d.sid !== myId) {
+        if (unSes) { unSes(); unSes = null; }
+        NOTICE = "Tu sesión se cerró porque esta cuenta ingresó desde otro dispositivo."; try { sessionStorage.setItem("ba_kick", NOTICE); } catch (e) {}
+        auth.signOut().then(() => location.reload());
+      }
+    }, () => {});
   }
   async function denied(text) {
     await ready;
@@ -141,6 +159,7 @@ html{background:#07122a}
       } catch (e) { /* sin perfil legible */ }
       if (SUPER.includes(email)) { rol = "admin"; if (nombre === usuario) nombre = nombre === "admin" ? "Administrador" : nombre; }
       if (!rol || rol === "none") { denied(rol === "none" ? "Tu usuario está desactivado. Contacta al administrador." : "Tu usuario no tiene permisos asignados. Contacta al administrador."); return; }
+      await claimSession(u.uid);
       hideLogin(); resolve({ uid: u.uid, email, usuario, nombre, rol });
     });
   });
