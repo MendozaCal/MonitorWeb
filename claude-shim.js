@@ -2,7 +2,7 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
-  window.SHIM_VERSION = 5;
+  window.SHIM_VERSION = 6;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
@@ -11,8 +11,8 @@
   const VALID = /^[a-z0-9._-]{3,30}$/;
 
   /* ---- Escena nocturna navideña (fondo del inicio de sesión y de la app en modo oscuro) ---- */
-  const APP_NAME = window.APP_NAME || "Base de Asesores";
-  const APP_SUB = window.APP_SUB || "Calidad y Monitoreo";
+  const APP_NAME = window.APP_NAME || "RADAR";
+  const APP_SUB = window.APP_SUB || "Registro, Análisis y Desempeño de Asesores en Revisión";
   (function scene() {
     const css = document.createElement("style");
     css.textContent = `
@@ -120,7 +120,7 @@ html{background:#07122a}
       try { await auth.signInWithEmailAndPassword(toEmail(u.value), p.value); }
       catch (e) { err.textContent = loginErr(e); b.disabled = false; b.textContent = "Ingresar"; }
     };
-    c.append(brand(), el("h1", SERIF + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), el("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador."), f, el("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador."));
+    c.append(brand(), el("h1", SERIF + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), el("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador."), f, el("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador."), el("p", "margin:14px 0 0;text-align:center;color:#7f93b8;font-size:12px", "© 2026 Pablo Mendoza · Todos los derechos reservados"));
     box(c); u.focus();
   }
   async function denied(text) {
@@ -179,7 +179,7 @@ html{background:#07122a}
   };
 
   const mkUser = s => ({
-    can: async () => s.rol === "admin" || s.rol === "editor",
+    can: async () => s.rol === "admin" || s.rol === "editor" || s.rol === "lector",
     canEdit: async () => s.rol === "admin",
     isOwner: async () => s.rol === "admin",
     id: async () => s.uid,
