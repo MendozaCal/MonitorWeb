@@ -241,7 +241,7 @@ th{background:var(--hdr)}
 /* conteo v35 */
 .cap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:12px}
 .bars{display:flex;flex-direction:column;gap:7px;margin-top:8px}
-.bar-r{display:grid;grid-template-columns:minmax(90px,38%) 1fr 34px;gap:8px;align-items:center;font-size:13px}
+.bar-r{display:grid;grid-template-columns:minmax(90px,32%) 1fr 108px;gap:8px;align-items:center;font-size:13px}
 .bar-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar-t{height:10px;border-radius:99px;background:var(--accent-soft);overflow:hidden}
 .bar-t i{display:block;height:100%;border-radius:99px;background:var(--accent)}
@@ -325,7 +325,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=35;
+const PAGE=100;const APP_V=36;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -616,6 +616,7 @@ function buildShell(sh){
   if((S.isAdmin||S.role==='editor')&&sh.batchOf)acts.append(h('button',{class:'btn primary',onclick:()=>openPass(sh)},'Pasar al historial →'));
   if(master&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openDotSync},'Actualizar dotación desde archivo'));
   if(canS(sh)&&!isFor())acts.append(h('button',{class:'btn',onclick:()=>openColumns(sh)},'Columnas'));
+  if(isFm(sh)&&sh.fm&&canS(sh))acts.append(h('button',{class:'btn',onclick:()=>openCapRegions(sh)},'Regiones'));
   if(S.isAdmin&&!master&&!sh.batchOf&&!sh.feedback&&sh.link&&!blocksOf(sh))acts.append(h('button',{class:'btn',onclick:()=>{if(addSotBlocks(sh)){S.config&&saveConfig();S.shellKey='';toast('Se agregaron las 5 semanas de revisión.');}}},'Agregar semanas SOT'));
   if(S.isAdmin&&sh.columns.some(c=>c.list))acts.append(h('button',{class:'btn',onclick:openMotivos},'Opciones de motivo'));
   if(canS(sh)&&!master)acts.append(h('button',{class:'btn danger',onclick:()=>deleteSheet(sh)},'Eliminar hoja'));
@@ -1309,14 +1310,28 @@ function openColumns(sh){
 /* ---- Capacitaciones del Formador: todas las hojas son iguales ---- */
 const CAP_COLS=[{key:'usuario',label:'USUARIO E',type:'text',role:'user'},{key:'d_doc',label:'DNI',type:'text',derived:'documento'},{key:'d_nombre',label:'ASESOR',type:'text',derived:'nombre'},{key:'d_coord',label:'COORDINADOR',type:'text',derived:'coordinador'},{key:'d_region',label:'REGIÓN',type:'text',derived:'region'},{key:'notas',label:'NOTAS',type:'text'}];
 const capSheets=()=>sheets().filter(x=>x.fm&&x.kind==='sheet');
+const dotRegions=()=>{const m=new Map();for(const r of S.data.dotacion||[]){const g=String(r.region||'').trim();if(g)m.set(nrm(g),g);}return [...m.values()].sort((a,b)=>a.localeCompare(b,'es'));};
+function regionPicker(sel){
+  const all=dotRegions();const set=new Set((sel&&sel.length?sel:all).map(nrm));
+  const boxes=all.map(g=>{const c=h('input',{type:'checkbox',checked:set.has(nrm(g))});c.dataset.r=g;return c;});
+  const el=h('div',{class:'field'},h('label',null,'Regiones a las que se brinda'),
+    h('div',{class:'row',style:'gap:6px;flex-wrap:wrap;margin:6px 0'},h('button',{type:'button',class:'btn sm',onclick:()=>boxes.forEach(b=>b.checked=true)},'Marcar todas'),h('button',{type:'button',class:'btn sm',onclick:()=>boxes.forEach(b=>b.checked=false)},'Quitar todas')),
+    h('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px'},boxes.map(b=>h('label',{class:'opt',style:'margin:0'},b,b.dataset.r))));
+  return {el,get:()=>boxes.filter(b=>b.checked).map(b=>b.dataset.r),n:all.length};}
+function openCapRegions(sh){
+  const rp=regionPicker(sh.regions);
+  const m=modal({title:'Regiones de «'+sh.name+'»',sub:'El conteo compara a los asesores capacitados con el total de asesores de estas regiones.',body:[rp.el],actions:[]});
+  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:()=>{const g=rp.get();if(!g.length){toast('Marca al menos una región.','err');return;}sh.regions=g;m.close();saveConfig();S.shellKey='';render();toast('Regiones guardadas.');}}]);}
 function openNewTraining(){
   if(!(S.canCreate||S.mem)){toast('No tienes permiso para crear hojas.','err');return;}
   const nm=h('input',{type:'text',id:'ntName',placeholder:'Ejemplo: Calidad en la atención',autocomplete:'off'});
-  const m=modal({title:'Nueva capacitación',sub:'La hoja lleva el nombre de la capacitación. Después agrega a los asesores con su usuario E.',body:[h('div',{class:'field'},h('label',{for:'ntName'},'Nombre de la capacitación'),nm)],actions:[]});
+  const rp=regionPicker(null);
+  const m=modal({title:'Nueva capacitación',sub:'La hoja lleva el nombre de la capacitación. Marca las regiones a las que la brindarás; luego agrega a los asesores con su usuario E.',body:[h('div',{class:'field'},h('label',{for:'ntName'},'Nombre de la capacitación'),nm),rp.el],actions:[]});
   const go=()=>{const name=nm.value.trim();if(!name){toast('Escribe el nombre de la capacitación.','err');return;}
     if(sheets().some(x=>strip(x.name)===strip(name))){toast('Ya tienes una hoja con ese nombre.','err');return;}
+    const regs=rp.get();if(!regs.length){toast('Marca al menos una región.','err');return;}
     const id='cap_'+slug(name)+'_'+uid().slice(0,4);
-    const base={id,name,kind:'sheet',link:true,multi:false,countBase:false,fm:true,columns:JSON.parse(JSON.stringify(CAP_COLS))};
+    const base={id,name,kind:'sheet',link:true,multi:false,countBase:false,fm:true,regions:regs,columns:JSON.parse(JSON.stringify(CAP_COLS))};
     m.close();addSheet(base);S.data[id]=[];setTab(id);persist(id,true);saveConfig();toast('Capacitación «'+name+'» creada.');};
   nm.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go();}});
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Crear',primary:true,onClick:go}]);setTimeout(()=>nm.focus(),50);}
@@ -1331,42 +1346,61 @@ function renderCapConteo(){
   const months=new Set();for(const x of capSheets())for(const r of (S.data[x.id]||[]))if(r._cat)months.add(String(r._cat).slice(0,7));
   const ms=[...months].sort().reverse();if(S.capMonth===undefined)S.capMonth=ms[0]||'';
   const owners=new Map();for(const x of capSheets())if(x.owner)owners.set(x.owner,x.ownerName||'Formador');
-  const base=capRows(S.capMonth,S.isAdmin?S.capOwner:'');
-  const capMap=new Map();for(const e of base){let c=capMap.get(e.capK);if(!c){c={k:e.capK,name:e.cap,fm:new Set(),set:new Set(),n:0};capMap.set(e.capK,c);}c.set.add(e.key);c.n++;if(e.fmr)c.fm.add(e.fmr);}
-  const capList=[...capMap.values()].sort((a,b)=>b.set.size-a.set.size||a.name.localeCompare(b.name,'es'));
+  const own=S.isAdmin?S.capOwner:'';
+  const base=capRows(S.capMonth,own);
+  // objetivo: asesores de la dotación en las regiones de cada capacitación
+  const dot=(S.data.dotacion||[]).map(r=>({key:personaKey(r),user:r.usuario||'',name:r.nombre||'',coord:r.coordinador||'',region:r.region||'',rk:nrm(r.region||'')}));
+  const tgtOf=sh=>{const rs=sh.regions&&sh.regions.length?new Set(sh.regions.map(nrm)):null;const m=new Map();for(const d of dot)if(!rs||rs.has(d.rk))m.set(d.key,d);return m;};
+  const capMap=new Map();
+  for(const x of capSheets().filter(x=>!own||x.owner===own)){const k=nrm(x.name);let c=capMap.get(k);if(!c){c={k,name:x.name,fm:new Set(),set:new Set(),n:0,tgt:new Map()};capMap.set(k,c);}if(x.ownerName)c.fm.add(x.ownerName);for(const [a,b] of tgtOf(x))c.tgt.set(a,b);}
+  for(const e of base){const c=capMap.get(e.capK);if(c){c.set.add(e.key);c.n++;}}
+  const capList=[...capMap.values()].filter(c=>c.n||!S.capMonth).sort((a,b)=>b.set.size-a.set.size||a.name.localeCompare(b.name,'es'));
   if(S.capSel&&!capMap.has(S.capSel))S.capSel='';
   const rows=S.capSel?base.filter(e=>e.capK===S.capSel):base;
-  const q=nrm(S.capQ||'');
-  const uniq=new Set(rows.map(e=>e.key));
-  const per=new Map();for(const e of rows){let a=per.get(e.key);if(!a){a={user:e.user,name:e.name,coord:e.coord,region:e.region,caps:new Map()};per.set(e.key,a);}a.caps.set(e.capK,{n:e.cap,f:e.fecha});}
+  const sel=S.capSel?[capMap.get(S.capSel)]:capList;
+  const tgt=new Map();for(const c of sel)for(const [a,b] of c.tgt)tgt.set(a,b);
+  const per=new Map();for(const e of rows){let a=per.get(e.key);if(!a){a={key:e.key,user:e.user,name:e.name,coord:e.coord,region:e.region,caps:new Map()};per.set(e.key,a);}a.caps.set(e.capK,{n:e.cap,f:e.fecha});}
   const ases=[...per.values()].sort((a,b)=>b.caps.size-a.caps.size||String(a.name||a.user).localeCompare(String(b.name||b.user),'es'));
+  const done=new Set(ases.map(a=>a.key));
+  const hit=[...tgt.keys()].filter(k=>done.has(k)).length;const total=tgt.size;
+  const pct=(a,t)=>t?Math.round(a/t*100):0;
   const multi=ases.filter(a=>a.caps.size>1).length;
-  const grp=(fn)=>{const m=new Map();for(const a of ases){const k=fn(a)||'Sin dato';m.set(k,(m.get(k)||0)+1);}return [...m].sort((a,b)=>b[1]-a[1]);};
-  const bars=(arr,tot)=>arr.length?h('div',{class:'bars'},arr.map(([k,n])=>h('div',{class:'bar-r'},h('span',{class:'bar-l',title:k},k),h('span',{class:'bar-t'},h('i',{style:'width:'+Math.max(4,Math.round(n/Math.max(1,tot)*100))+'%'})),h('b',null,n)))):h('p',{class:'hint'},'Sin datos.');
-  const kp=[[S.capSel?'Capacitación':'Capacitaciones',S.capSel?'1':capList.length],['Asesores capacitados',uniq.size],['Registros',rows.length],['Con 2 o más capacitaciones',multi],['Promedio por asesor',uniq.size?(rows.length/uniq.size).toFixed(1):'0']];
+  const grp=fn=>{const m=new Map();const g=(k)=>{k=k||'Sin dato';let o=m.get(k);if(!o){o={a:0,t:0};m.set(k,o);}return o;};
+    for(const [k,d] of tgt){const o=g(fn(d));o.t++;if(done.has(k))o.a++;}
+    for(const a of ases)if(!tgt.has(a.key)){const o=g(fn(a));o.a++;o.t++;}
+    return [...m].sort((x,y)=>y[1].t-x[1].t||String(x[0]).localeCompare(String(y[0]),'es'));};
+  const bars=arr=>arr.length?h('div',{class:'bars'},arr.map(([k,o])=>h('div',{class:'bar-r'},h('span',{class:'bar-l',title:k},k),h('span',{class:'bar-t'},h('i',{style:'width:'+(o.a?Math.max(3,pct(o.a,o.t)):0)+'%'})),h('b',null,o.a+' / '+o.t+' · '+pct(o.a,o.t)+'%')))):h('p',{class:'hint'},'Sin datos.');
+  const kp=[[S.capSel?'Capacitación':'Capacitaciones',S.capSel?'1':capList.length],['Capacitados / Total',hit+' / '+total],['Cobertura',pct(hit,total)+'%'],['Faltan',Math.max(0,total-hit)],['Registros',rows.length],['Con 2 o más',multi]];
   const selM=h('select',{'aria-label':'Mes',onchange:e=>{S.capMonth=e.target.value;render();}},h('option',{value:''},'Todos los meses'),ms.map(m=>h('option',{value:m,selected:m===S.capMonth},fmtMes(m))));
-  const selC=h('select',{'aria-label':'Capacitación',onchange:e=>{S.capSel=e.target.value;render();}},h('option',{value:''},'Todas las capacitaciones'),capList.map(c=>h('option',{value:c.k,selected:c.k===S.capSel},c.name+' ('+c.set.size+')')));
+  const selC=h('select',{'aria-label':'Capacitación',onchange:e=>{S.capSel=e.target.value;S.capView='';render();}},h('option',{value:''},'Todas las capacitaciones'),capList.map(c=>h('option',{value:c.k,selected:c.k===S.capSel},c.name+' ('+c.set.size+'/'+c.tgt.size+')')));
   const selO=(S.isAdmin&&owners.size>1)?h('select',{'aria-label':'Formador',onchange:e=>{S.capOwner=e.target.value;render();}},h('option',{value:''},'Todos los formadores'),[...owners].map(([k,v])=>h('option',{value:k,selected:S.capOwner===k},v))):null;
+  const pend=S.capSel&&S.capView==='pend';
+  const selV=S.capSel?h('select',{'aria-label':'Ver',onchange:e=>{S.capView=e.target.value;render();}},h('option',{value:''},'Ya capacitados'),h('option',{value:'pend',selected:pend},'Pendientes (faltan)')):null;
+  const q=nrm(S.capQ||'');
   const inp=h('input',{type:'search',placeholder:'Buscar asesor, usuario o coordinador…',value:S.capQ||'',style:'min-width:320px',oninput:e=>{S.capQ=e.target.value;const pos=e.target.selectionStart;render();const n=$('#capQ');if(n){n.focus();n.setSelectionRange(pos,pos);}},id:'capQ'});
-  const shown=q?ases.filter(a=>nrm([a.user,a.name,a.coord,a.region].join(' ')).includes(q)):ases;
+  const pendList=pend?[...tgt].filter(([k])=>!done.has(k)).map(([k,d])=>({user:d.user,name:d.name,coord:d.coord,region:d.region,caps:new Map()})):[];
+  const src=pend?pendList:ases;
+  const shown=q?src.filter(a=>nrm([a.user,a.name,a.coord,a.region].join(' ')).includes(q)):src;
   const tb=(heads,rowsF)=>h('div',{class:'scroll'},h('table',{class:'mini',style:'width:100%'},h('thead',null,h('tr',null,heads.map(x=>h('th',null,x)))),h('tbody',null,rowsF)));
   const csv=()=>{const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';const L=[['Usuario E','Asesor','Coordinador','Región','Capacitaciones'].map(esc).join(',')];for(const a of shown)L.push([a.user,a.name,a.coord,a.region,[...a.caps.values()].map(c=>c.n).join(' · ')].map(esc).join(','));
-    const txt='﻿'+L.join('\n');if(S.downloads)S.downloads.save({filename:'capacitaciones.csv',data:new Blob([txt],{type:'text/csv'})}).catch(()=>{});else{const a=h('a',{href:URL.createObjectURL(new Blob([txt],{type:'text/csv'})),download:'capacitaciones.csv'});document.body.append(a);a.click();a.remove();}};
+    const blob=new Blob(['﻿'+L.join('\n')],{type:'text/csv'});if(S.downloads)S.downloads.save({filename:'capacitaciones.csv',data:blob}).catch(()=>{});else{const a=h('a',{href:URL.createObjectURL(blob),download:'capacitaciones.csv'});document.body.append(a);a.click();a.remove();}};
   const selName=S.capSel&&capMap.get(S.capSel)?capMap.get(S.capSel).name:'';
+  const selSh=S.capSel?capSheets().find(x=>nrm(x.name)===S.capSel&&(S.isAdmin||x.owner===S.uid)):null;
+  const regs=selSh?(selSh.regions&&selSh.regions.length?selSh.regions.join(', '):'Todas'):'';
   main.replaceChildren(
     h('div',{class:'panel'},h('div',{class:'pad'},h('h2',null,'📊 Conteo de capacitaciones'),
-      h('p',{class:'hint'},'Elige una capacitación para ver solo a sus asesores, o déjalo en «Todas» para ver el panorama del mes.'),
+      h('p',{class:'hint'},'Compara los asesores capacitados con el total de asesores de las regiones elegidas al crear cada capacitación.'),
       h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},selM,selC,selO),
+      selSh?h('p',{class:'hint',style:'margin-top:8px'},'Regiones: '+regs+' ',(S.isAdmin||isFor())?h('button',{class:'btn sm',onclick:()=>openCapRegions(selSh)},'Cambiar regiones'):null):null,
       h('div',{class:'kpis',style:'margin:12px 0'},kp.map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))))),
     h('div',{class:'cap-grid'},
-      S.capSel?null:h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Asesores por capacitación'),
-        capList.length?bars(capList.map(c=>[c.name+(c.fm.size?' · '+[...c.fm].join(', '):''),c.set.size]),Math.max(...capList.map(c=>c.set.size))):h('p',{class:'hint'},'Aún no hay asesores en este periodo.'),
-        capList.length?h('p',{class:'hint',style:'margin-top:8px'},'Usa «Todas las capacitaciones» arriba para ver solo una.'):null)),
-      h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por coordinador'),bars(grp(a=>a.coord).slice(0,8),Math.max(1,...grp(a=>a.coord).map(x=>x[1]))))),
-      h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por región'),bars(grp(a=>a.region),Math.max(1,...grp(a=>a.region).map(x=>x[1])))))),
-    h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,selName?'Asesores de «'+selName+'»':'Detalle por asesor'),
-      h('div',{class:'row',style:'gap:8px;flex-wrap:wrap;margin:8px 0'},inp,h('button',{class:'btn sm',onclick:csv},'Descargar lista (CSV)'),h('span',{class:'hint'},shown.length+' asesor'+(shown.length===1?'':'es'))),
-      shown.length?tb(selName?['Usuario E','Asesor','Coordinador','Región','Fecha']:['Usuario E','Asesor','Coordinador','Región','N.º','Capacitaciones'],shown.map(a=>selName?h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,[...a.caps.values()][0].f||'—')):h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,a.caps.size),h('td',null,[...a.caps.values()].map(c=>c.n).join(' · '))))):h('p',{class:'hint'},'No hay asesores para mostrar.'))));}
+      S.capSel?null:h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Avance por capacitación'),
+        capList.length?bars(capList.map(c=>[c.name+(c.fm.size?' · '+[...c.fm].join(', '):''),{a:c.set.size,t:c.tgt.size||c.set.size}])):h('p',{class:'hint'},'Aún no hay capacitaciones en este periodo.'))),
+      h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por coordinador'),bars(grp(a=>a.coord).slice(0,12)))),
+      h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por región'),bars(grp(a=>a.region))))),
+    h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,pend?'Pendientes de «'+selName+'»':selName?'Asesores de «'+selName+'»':'Detalle por asesor'),
+      h('div',{class:'row',style:'gap:8px;flex-wrap:wrap;margin:8px 0'},selV,inp,h('button',{class:'btn sm',onclick:csv},'Descargar lista (CSV)'),h('span',{class:'hint'},shown.length+' asesor'+(shown.length===1?'':'es'))),
+      shown.length?tb(pend?['Usuario E','Asesor','Coordinador','Región']:selName?['Usuario E','Asesor','Coordinador','Región','Fecha']:['Usuario E','Asesor','Coordinador','Región','N.º','Capacitaciones'],shown.map(a=>pend?h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—')):selName?h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,[...a.caps.values()][0].f||'—')):h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,a.caps.size),h('td',null,[...a.caps.values()].map(c=>c.n).join(' · '))))):h('p',{class:'hint'},pend?'No faltan asesores: todos están capacitados.':'No hay asesores para mostrar.'))));}
 function openNewSheet(){
   if(isFor()){openNewTraining();return;}
   if(!S.canCreate&&!S.mem){toast('No tienes permiso para crear hojas.','err');return;}
