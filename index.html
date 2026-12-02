@@ -329,7 +329,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=49;
+const PAGE=100;const APP_V=50;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -965,10 +965,13 @@ function openImport(sh){
     }else{
       const p=st.plan;
       const chips=h('div',{class:'kpis'},
-        [['Nuevos',p.adds.length],['Se actualizan',p.updates.length],['Sin cambios',p.same],['Duplicados omitidos',p.dups],['Sin enlace con Asesores',p.unlinked]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l))));
+        [['Nuevos',p.adds.length],['Se actualizan',p.updates.length],['Sin cambios',p.same],['Duplicados omitidos',p.dups],...(p.histDup.length||st.incHist?[['Ya registrados (SOT/Caso + asesor)',p.histDup.length]]:[]),['Sin enlace con Asesores',p.unlinked]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l))));
       const lines=[...p.updates.slice(0,40).map(u=>({k:'Actualiza',n:u.label,d:u.changes.map(c=>c.label+': '+(c.old===''?'(vacío)':fmtv(c.old))+' → '+(c.nv===''?'(vacío)':fmtv(c.nv))).join(' · ')})),
         ...p.adds.slice(0,40).map(a=>({k:'Nuevo',n:a.label,d:a.detail}))];
-      m.setBody(chips,
+      const hdBox=(p.histDup.length||st.incHist)?h('div',null,
+        p.histDup.length?h('div',{class:'banner'},'⚠ '+p.histDup.length+' fila(s) ya estaban registradas con el mismo SOT/Caso y el mismo asesor y NO se suben: '+p.histDup.slice(0,6).map(i=>i.sot+' · '+i.label+' ('+i.where+(i.by?', '+i.by:'')+')').join('; ')+(p.histDup.length>6?'…':'')):null,
+        h('label',{class:'opt'},h('input',{type:'checkbox',checked:!!st.incHist,onchange:e=>{st.incHist=e.target.checked;st.plan=planImport(sh,src(),st);paint();}}),'Subirlas igual (no recomendado)')):null;
+      m.setBody(chips,hdBox,
         p.unlinked?h('div',{class:'banner'},p.unlinked+' fila(s) tienen un DNI o usuario que no está en Asesores. Se importan igual, marcadas «Sin enlace». Puedes corregirlas después o agregar a esas personas en Asesores.'):null,
         lines.length?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,h('th',null,'Acción'),h('th',null,'Asesor / registro'),h('th',null,'Detalle'))),
           h('tbody',null,lines.map(l=>h('tr',null,h('td',null,h('span',{class:'pill '+(l.k==='Nuevo'?'ok':'info')},l.k)),h('td',null,l.n),h('td',{class:'wrap'},l.d)))))):h('p',{class:'hint'},'No hay cambios para aplicar.'),
@@ -995,6 +998,13 @@ function planImport(sh,src,st){
   const dupSet=new Set();
   const sigOf=(vals,p)=>sh.feedback?[strip(vals[sh.feedback.sot]),identKey({doc:roles.doc?vals[roles.doc]:'',user:roles.user?vals[roles.user]:'',name:roles.name?vals[roles.name]:''},p)||'?',strip(vals[sh.feedback.m1])].join('|'):cols.map(c=>String(vals[c.key]??'')).join('|');
   if(sh.multi)for(const r of S.data[sh.id]||[]){dupSet.add(sigOf(r,resolveRow(sh,r)));}
+  /* Feedback: mismo SOT/Caso + mismo asesor ya registrado en el histórico (o en el lote pendiente) */
+  const fbH=sh.feedback?sh:(sh.batchOf?sheetById(sh.batchOf):null),fbC=fbH&&fbH.feedback;
+  const seenSot=new Map(),histDup=[];
+  if(sh.multi&&fbC){const lotes=sh.feedback?sheets().filter(x=>x.batchOf===sh.id):[sh];
+    const addSig=(x,r,where)=>{const sot=strip(r[fbC.sot]);if(!sot)return;const u=rowKey(x,r);if(!u)return;const k=sot+'|'+u;if(!seenSot.has(k))seenSot.set(k,{where,by:upName(r)});};
+    for(const r of S.data[fbH.id]||[])addSig(fbH,r,'histórico');
+    for(const lt of lotes)for(const r of S.data[lt.id]||[])addSig(lt,r,'lote pendiente');}
   const adds=[],updates=[],newByKey=new Map();let same=0,dups=0,unlinked=0;
   const nameOf=(vals,p,ident)=>p?(p.nombre||p.usuario||p.documento):(ident.name||ident.user||ident.doc||vals[cols[0]?.key]||'(sin identificar)');
   for(const rowIn of input){
@@ -1008,6 +1018,10 @@ function planImport(sh,src,st){
     if(sh.link&&!master&&!p)unlinked++;
     const label=nameOf(vals,p,ident);
     if(sh.multi){const sg=sigOf(vals,p);if(dupSet.has(sg)){dups++;continue;}dupSet.add(sg);
+      if(fbC){const sot=strip(vals[fbC.sot]),u=identKey({doc:roles.doc?vals[roles.doc]:'',user:roles.user?vals[roles.user]:'',name:roles.name?vals[roles.name]:''},p);
+        if(sot&&u){const k=sot+'|'+u,hit=seenSot.get(k);
+          if(hit&&!st.incHist){histDup.push({sot:String(vals[fbC.sot]),label,where:hit.where,by:hit.by});continue;}
+          if(!hit)seenSot.set(k,{where:'este archivo',by:''});}}
       const row={_id:uid(),...Object.fromEntries(Object.entries(vals).filter(([,v])=>v!==''))};
       adds.push({row,label,detail:Object.entries(vals).filter(([,v])=>v!=='').slice(0,5).map(([k,v])=>byKey[k].label+': '+fmtv(v)).join(' · ')});continue;}
     const key=identKey(ident,p)||(vals[cols[0]?.key]?'V:'+vals[cols[0].key]:null);
@@ -1023,7 +1037,7 @@ function planImport(sh,src,st){
       const row={_id:uid(),...Object.fromEntries(Object.entries(vals).filter(([,v])=>v!==''))};
       const a={row,label,detail:Object.entries(row).filter(([k])=>k!=='_id').slice(0,5).map(([k,v])=>byKey[k].label+': '+fmtv(v)).join(' · ')};
       adds.push(a);newByKey.set(key,a);}}
-  return {adds,updates,same,dups,unlinked};}
+  return {adds,updates,same,dups,unlinked,histDup};}
 
 /* ---- Agregar asesores (lista de DNI o usuarios) ---- */
 function lookupToken(t){const x=getIdx();t=t.trim();if(!t)return null;
