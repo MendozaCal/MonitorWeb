@@ -329,7 +329,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=43;
+const PAGE=100;const APP_V=44;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -1309,7 +1309,7 @@ function ensureEstado(){
   const master=sheetById('dotacion');
   if(S.isAdmin&&master){const rc=master.columns.find(c=>c.key==='region');if(rc&&rc.label!=='REGIÓN / GESTIÓN'){rc.label='REGIÓN / GESTIÓN';ch=true;}}
   for(const sh of sheets()){if(sh.kind==='master'||!(S.isAdmin||sh.owner===S.uid))continue;for(const c of sh.columns)if(c.derived==='region'&&c.label!=='REGIÓN / GESTIÓN'){c.label='REGIÓN / GESTIÓN';ch=true;}}
-  if(S.isAdmin&&master)for(const [k,l] of [['estado','ESTADO'],['fecha_baja','FECHA DE BAJA'],['motivo','MOTIVO DE BAJA'],['conflicto','CONFLICTO DE ESTADO']])if(!master.columns.some(c=>c.key===k)){master.columns.push({key:k,label:l,type:'text'});ch=true;}
+  if(S.isAdmin&&master&&!master.estCols){master.estCols=true;ch=true;for(const [k,l] of [['estado','ESTADO'],['fecha_baja','FECHA DE BAJA'],['motivo','MOTIVO DE BAJA'],['conflicto','CONFLICTO DE ESTADO']])if(!master.columns.some(c=>c.key===k))master.columns.push({key:k,label:l,type:'text'});}
   for(const sh of sheets()){
     if(sh.kind==='master'||sh.feedback||sh.batchOf||!sh.link||sh.estDone)continue;
     if(!(S.isAdmin||sh.owner===S.uid))continue;
@@ -1558,7 +1558,7 @@ function openDotSync(mode){
       st.sheets=sh.map(s=>{const hr=detectHeader(s.rows,hs=>!!kindOf(hs));const hdr=(s.rows[hr]||[]).map(String);
         const map={};for(const [k,,syn] of FIELDS){const j=hdr.findIndex(x=>SYN[syn].includes(strip(x)));map[k]=j;}
         const useful=map.documento>=0||map.usuario>=0||map.nombre>=0;
-        const mm=monthsOf(s.name),cur=mm.includes(curM),old=mm.length>0&&!cur,baja=/BAJA/.test(strip(s.name)),act=/ACTIVO/.test(strip(s.name))&&!baja;
+        const mm=monthsOf(s.name),cur=mm.includes(curM),old=mm.length>0&&!cur,baja=/BAJA/.test(strip(s.name)),act=/ACTIVO|ADMINISTRATIVO/.test(strip(s.name))&&!baja;
         if(baja){map.coordinador=-1;map.piso=-1;map.region=-1;map.fecha_baja=hdr.findIndex(x=>/FECHA.*BAJA|BAJA.*FECHA/.test(strip(x)));map.motivo=hdr.findIndex(x=>/^MOTIVO/.test(strip(x)));}
         return {name:s.name,rows:s.rows,hr,hdr,map,useful,cur:cur||act,old,baja,on:useful&&!old&&(cur||act||baja)&&(map.documento>=0||map.usuario>=0)};});
       st.hasCur=st.sheets.some(x=>x.cur&&x.useful&&!x.baja);
@@ -1570,10 +1570,10 @@ function openDotSync(mode){
       const sels=FIELDS.map(([k,l])=>h('div',{class:'field'},h('label',null,l),h('select',{'aria-label':l+' en '+s.name,onchange:e=>{s.map[k]=+e.target.value;}},h('option',{value:-1},'— no está —'),s.hdr.map((x,j)=>h('option',{value:j,selected:s.map[k]===j},x||'(vacío)')))));
       const sels2=s.baja?[['fecha_baja','Fecha de baja'],['motivo','Motivo de baja']].map(([k,l])=>h('div',{class:'field'},h('label',null,l),h('select',{'aria-label':l+' en '+s.name,onchange:e=>{s.map[k]=+e.target.value;}},h('option',{value:-1},'— no está —'),s.hdr.map((x,j)=>h('option',{value:j,selected:s.map[k]===j},x||'(vacío)'))))):[];
       return h('div',{class:'panel pad'},h('label',{class:'opt'},h('input',{type:'checkbox',checked:s.on,onchange:e=>{s.on=e.target.checked;}}),h('b',null,'Hoja «'+s.name+'» ('+Math.max(0,s.rows.length-s.hr-1)+' filas)')),h('div',{class:'grid2',style:'margin-top:8px'},sels,sels2));};
-    const mk=(s)=>{const b=mkBlock(s);if(s.cur){const lab=b.querySelector('b');if(lab)lab.append(' ',h('span',{class:'pill ok',style:'margin-left:6px'},/ACTIVO/.test(strip(s.name))&&!monthsOf(s.name).includes(curM)?'Prioritaria':'Mes actual'));}return b;};
+    const mk=(s)=>{const b=mkBlock(s);if(s.cur){const lab=b.querySelector('b');if(lab)lab.append(' ',h('span',{class:'pill ok',style:'margin-left:6px'},/ACTIVO|ADMINISTRATIVO/.test(strip(s.name))&&!monthsOf(s.name).includes(curM)?'Prioritaria':'Mes actual'));}return b;};
     const bajas=st.sheets.filter(x=>x.baja&&x.useful),prim=st.sheets.filter(x=>x.cur&&x.useful&&!x.baja),neut=st.sheets.filter(x=>!x.cur&&x.useful&&!x.old&&!x.baja),rest=st.sheets.filter(x=>!prim.includes(x)&&!neut.includes(x)&&!bajas.includes(x));
     const grpDet=(t,arr,open)=>arr.length?h('details',{open:open?'':null,style:'margin:8px 0'},h('summary',{style:'cursor:pointer;font-weight:600'},t+' ('+arr.length+')'),arr.map(mk)):null;
-    const blocks=[prim.length?h('div',null,h('p',{class:'hint',style:'font-weight:600'},'Hojas prioritarias: '+MESES[curM].toLowerCase()+' (mes actual) y ACTIVOS'),prim.map(mk)):h('p',{class:'hint'},'No hay hojas con «'+MESES[curM].toLowerCase()+'» ni «ACTIVOS» en el nombre; marca a mano las que necesites.'),
+    const blocks=[prim.length?h('div',null,h('p',{class:'hint',style:'font-weight:600'},'Hojas prioritarias: '+MESES[curM].toLowerCase()+' (mes actual), ACTIVOS y Administrativo'),prim.map(mk)):h('p',{class:'hint'},'No hay hojas con «'+MESES[curM].toLowerCase()+'», «ACTIVOS» ni «Administrativo» en el nombre; marca a mano las que necesites.'),
       bajas.length?h('div',null,h('p',{class:'hint',style:'font-weight:600'},'Hojas de bajas (asesores que ya no están: quedan con estado BAJA)'),bajas.map(mk)):null,
       grpDet('Otras hojas con asesores (sin marcar; márcalas solo si las necesitas)',neut,false),
       grpDet('Hojas de otros meses o sin columnas de asesores',rest,false)];
@@ -1585,16 +1585,22 @@ function openDotSync(mode){
     const clean=(k,v)=>{v=String(v??'').replace(/ /g,' ').replace(/\s+/g,' ').trim();if(k==='usuario')v=v.toUpperCase();if(/^#/.test(v))v='';return v;};
     for(const s of st.sheets.filter(x=>x.on)){
       for(const r of s.rows.slice(s.hr+1)){
-        const rec={};for(const [k] of FIELDS)rec[k]=s.map[k]>=0?clean(k,r[s.map[k]]):'';rec._baja=!!s.baja;if(s.baja){rec.fecha_baja=s.map.fecha_baja>=0?clean('fecha_baja',r[s.map.fecha_baja]):'';rec.motivo=s.map.motivo>=0?clean('motivo',r[s.map.motivo]):'';}
+        const rec={};for(const [k] of FIELDS)rec[k]=s.map[k]>=0?clean(k,r[s.map[k]]):'';rec._baja=!!s.baja;rec._adm=!s.baja&&/ADMINISTRATIVO/.test(strip(s.name));if(s.baja){rec.fecha_baja=s.map.fecha_baja>=0?clean('fecha_baja',r[s.map.fecha_baja]):'';rec.motivo=s.map.motivo>=0?clean('motivo',r[s.map.motivo]):'';}
         if(!rec.documento&&!rec.usuario&&!rec.nombre)continue;rowsRead++;
         const d=nDoc(rec.documento),u=nUser(rec.usuario),n=nName(rec.nombre);
         let p=(d&&ix.doc.get(d))||(u&&ix.user.get(u))||(n&&ix.name.get(n))||null;
-        if(p){merged++;if(rec._baja){p._baja=true;if(!p.fecha_baja)p.fecha_baja=rec.fecha_baja||'';if(!p.motivo)p.motivo=rec.motivo||'';}else p._act=true;for(const [k] of FIELDS){if(!p[k])p[k]=rec[k];else if(rec[k]&&strip(rec[k])!==strip(p[k])&&k!=='documento')conflicts.push({who:p.nombre||p.usuario,k,a:p[k],b:rec[k],s:s.name});}}
-        else{p={...rec};if(!rec._baja)p._act=true;people.push(p);}
+        if(p){merged++;if(rec._baja){p._baja=true;if(rec.usuario)(p._bu||(p._bu=new Set())).add(nUser(rec.usuario));if(!p.fecha_baja)p.fecha_baja=rec.fecha_baja||'';if(!p.motivo)p.motivo=rec.motivo||'';}else p._act=true;
+          if(rec._adm){p._adm=true;p._admUser=rec.usuario;p._admDoc=d;for(const [k] of FIELDS)if(rec[k])p[k]=rec[k];}
+          else for(const [k] of FIELDS){if(!p[k])p[k]=rec[k];else if(rec[k]&&strip(rec[k])!==strip(p[k])&&k!=='documento'&&!p._adm)conflicts.push({who:p.nombre||p.usuario,k,a:p[k],b:rec[k],s:s.name});}}
+        else{p={...rec};if(!rec._baja)p._act=true;if(rec._adm){p._admUser=rec.usuario;p._admDoc=d;}if(rec._baja&&rec.usuario)p._bu=new Set([nUser(rec.usuario)]);people.push(p);}
         (rec._baja?(p._bs||(p._bs=new Set())):(p._as||(p._as=new Set()))).add(s.name);
         const dd=nDoc(p.documento),uu=nUser(p.usuario),nn=nName(p.nombre);
         if(dd&&!ix.doc.has(dd))ix.doc.set(dd,p);if(uu&&!ix.user.has(uu))ix.user.set(uu,p);if(nn&&!ix.name.has(nn))ix.name.set(nn,p);}}
-    for(const p of people){p.estado=p._baja?'BAJA':'ACTIVO';if(!p._baja){p.fecha_baja='';p.motivo='';}p.conflicto=(p._baja&&p._act)?'Figura en BAJAS ('+[...p._bs].join(', ')+') y también en '+[...p._as].join(', '):'';}
+    for(const p of people){p.estado=p._baja?'BAJA':'ACTIVO';
+      if(p._baja&&p._adm){const nu=nUser(p._admUser),bu=[...(p._bu||[])].filter(Boolean);
+        if(nu&&bu.length&&!bu.includes(nu)&&p._admDoc){p.estado='ACTIVO';p._promo=true;p.conflicto='Mismo DNI en BAJAS (usuario '+[...bu].join(', ')+') y en Administrativo (usuario '+p._admUser+'): ascenso o cambio de usuario. Se dejó ACTIVO con el usuario nuevo.';}}
+      if(p.estado!=='BAJA'){p.fecha_baja='';p.motivo='';}
+      if(!p._promo)p.conflicto=(p._baja&&p._act)?'Figura en BAJAS ('+[...p._bs].join(', ')+') y también en '+[...p._as].join(', ')+'. Se dejó BAJA.':'';}
     if(!people.length){toast('No se encontraron personas. Revisa que hayas marcado hojas con DNI, usuario o nombre.','err');return null;}
     const old=S.data.dotacion||[],x=getIdx();const adds=[],ups=[];let same=0;const hit=new Set();
     for(const p of people){
@@ -1609,13 +1615,13 @@ function openDotSync(mode){
       else if(e.estado==='BAJA'){for(const [k,l] of [['fecha_baja','Fecha de baja'],['motivo','Motivo']])if(e[k])ch.push({k,l,old:e[k],nv:''});}
       if(ch.length)ups.push({e,ch});else same++;}
     const missing=old.filter(r=>!hit.has(r._id));
-    const nBaja=people.filter(p=>p.estado==='BAJA').length,overlap=people.filter(p=>p._baja&&p._act).length,react=ups.filter(u=>u.ch.some(c=>c.k==='estado'&&c.nv==='ACTIVO'&&c.old==='BAJA')).length;
+    const nBaja=people.filter(p=>p.estado==='BAJA').length,nPromo=people.filter(p=>p._promo).length,overlap=people.filter(p=>p._baja&&p._act).length,react=ups.filter(u=>u.ch.some(c=>c.k==='estado'&&c.nv==='ACTIVO'&&c.old==='BAJA')).length;
     const confList=people.filter(x=>x.conflicto);
-    return {people,adds,ups,same,missing,rowsRead,merged,conflicts,nBaja,overlap,react,confList};};
+    return {people,adds,ups,same,missing,rowsRead,merged,conflicts,nBaja,nPromo,overlap,react,confList};};
   const step3=()=>{
     const p=st.plan;
-    m.setBody(h('div',{class:'kpis'},[['Filas leídas',p.rowsRead],['Repetidas (combinadas)',p.merged],['Personas nuevas',p.adds.length],['Con cambios',p.ups.length],['Sin cambios',p.same],['Ya no aparecen',p.missing.length],['En BAJA',p.nBaja],['Reactivados',p.react],['Conflictos de estado',p.confList.length]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))),
-      p.confList.length?h('div',{class:'panel pad',style:'border-left:4px solid #f5a300'},h('h3',null,'⚠ Conflictos de estado ('+p.confList.length+')'),h('p',{class:'hint'},'Figuran en la hoja de bajas y también en hojas activas (se marcan BAJA), o estaban en baja y ahora figuran activos. Quedarán resaltados en Asesores hasta la próxima actualización para darles seguimiento.'),h('div',{class:'scroll',style:'max-height:200px'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Asesor','Usuario','Estado','Motivo del conflicto'].map(x=>h('th',null,x)))),h('tbody',null,p.confList.slice(0,100).map(x=>h('tr',null,h('td',null,x.nombre||'—'),h('td',{class:'mono'},x.usuario||''),h('td',null,h('span',{class:'pill '+(x.estado==='BAJA'?'bad':'ok')},x.estado)),h('td',{class:'wrap'},x.conflicto))))))):null,
+    m.setBody(h('div',{class:'kpis'},[['Filas leídas',p.rowsRead],['Repetidas (combinadas)',p.merged],['Personas nuevas',p.adds.length],['Con cambios',p.ups.length],['Sin cambios',p.same],['Ya no aparecen',p.missing.length],['En BAJA',p.nBaja],['Reactivados',p.react],['Ascendidos (Administrativo)',p.nPromo],['Conflictos de estado',p.confList.length]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))),
+      p.confList.length?h('div',{class:'panel pad',style:'border-left:4px solid #f5a300'},h('h3',null,'⚠ Conflictos de estado ('+p.confList.length+')'),h('p',{class:'hint'},'Figuran en la hoja de bajas y también en hojas activas (se marcan BAJA), estaban en baja y ahora figuran activos, o tienen el mismo DNI en BAJAS y en Administrativo con otro usuario (ascenso). Quedarán resaltados en Asesores hasta la próxima actualización para darles seguimiento.'),h('div',{class:'scroll',style:'max-height:200px'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Asesor','Usuario','Estado','Motivo del conflicto'].map(x=>h('th',null,x)))),h('tbody',null,p.confList.slice(0,100).map(x=>h('tr',null,h('td',null,x.nombre||'—'),h('td',{class:'mono'},x.usuario||''),h('td',null,h('span',{class:'pill '+(x.estado==='BAJA'?'bad':'ok')},x.estado)),h('td',{class:'wrap'},x.conflicto))))))):null,
       p.conflicts.length?h('div',{class:'banner'},p.conflicts.length+' dato(s) distintos para una misma persona entre hojas del archivo. Se conservó el de la primera hoja marcada.'):null,
       (p.adds.length||p.ups.length)?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Acción','Persona','Detalle'].map(x=>h('th',null,x)))),
         h('tbody',null,[...p.ups.slice(0,50).map(u=>h('tr',null,h('td',null,h('span',{class:'pill info'},'Actualiza')),h('td',null,u.e.nombre||u.e.usuario),h('td',{class:'wrap'},u.ch.map(c=>c.l+': '+(c.old||'(vacío)')+' → '+c.nv).join(' · ')))),
