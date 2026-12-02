@@ -2,7 +2,7 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
-  window.SHIM_VERSION = 7;
+  window.SHIM_VERSION = 8;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
@@ -224,13 +224,27 @@ html{background:#07122a}
     async create({ usuario, nombre, clave, rol }) {
       if (!VALID.test(usuario)) throw Object.assign(new Error("Usuario no válido"), { code: "invalid_usuario" });
       const a = secAuth();
-      const cred = await a.createUserWithEmailAndPassword(toEmail(usuario), clave);
+      let cred;
+      try { cred = await a.createUserWithEmailAndPassword(toEmail(usuario), clave); }
+      catch (e) {
+        // Si el usuario se eliminó antes, su cuenta de acceso sigue existiendo: se reutiliza si la contraseña coincide.
+        if (e && e.code === "auth/email-already-in-use") {
+          try { cred = await a.signInWithEmailAndPassword(toEmail(usuario), clave); }
+          catch (e2) { throw Object.assign(new Error("Usuario eliminado antes"), { code: "reuse_usuario" }); }
+        } else throw e;
+      }
       const uid = cred.user.uid;
       await a.signOut();
       await fs.doc("usuarios/" + uid).set({ usuario, nombre: nombre || usuario, rol: rol || "editor", email: toEmail(usuario), creado: new Date().toISOString(), creadoPor: s.usuario });
       return { uid };
     },
-    async setRole(uid, rol) { await fs.doc("usuarios/" + uid).update({ rol }); }
+    async setRole(uid, rol) { await fs.doc("usuarios/" + uid).update({ rol }); },
+    // Elimina el perfil (el usuario ya no puede entrar) y la estructura de sus hojas. Sus filas quedan en las hojas.
+    async remove(uid) {
+      if (uid === s.uid) throw Object.assign(new Error("No puedes eliminarte a ti mismo"), { code: "self_delete" });
+      await fs.doc("usuarios/" + uid).delete();
+      try { await fs.doc("usheets/" + uid).delete(); } catch (e) {}
+    }
   });
 
   // Una sola vez por sesión de administrador: marca como «shared» los datos antiguos que aún no tienen dueño.
