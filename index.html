@@ -316,7 +316,7 @@ const SYN={
   user:['USUARIO','USUARIO E','CUENTA E','CUENTA','USER','USUARIO CUENTA E','USUARIO RED','CODIGO','USUARIO_E'],
   name:['NOMBRE','ASESOR','ADP','ADP2','NOMBRES','APELLIDOS Y NOMBRES','NOMBRE COMPLETO','NOMBRES Y APELLIDOS','COLABORADOR','AGENTE','ASESOR(A)'],
   coordinador:['COORDINADOR','COORDINADORA','SUPERVISOR','JEFE'],
-  piso:['PISO'], region:['REGION','REGIONES','ZONA']};
+  piso:['PISO'], region:['REGION','REGIONES','ZONA','REGION / GESTION','REGION/GESTION','GESTION']};
 const kindOf=hs=>{for(const k of Object.keys(SYN))if(SYN[k].includes(hs))return k;return null;};
 function toast(msg,kind){const t=h('div',{class:'toast'+(kind==='err'?' err':''),role:'status'},(kind==='err'?'⚠️ ':'✅ ')+msg);$('#toastbox').append(t);setTimeout(()=>t.remove(),kind==='err'?6000:3200);}
 
@@ -325,8 +325,8 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=36;
-const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN',type:'text'}];
+const PAGE=100;const APP_V=41;
+const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
 const sheets=()=>{const a=cfg().sheets.slice();for(const k of Object.keys(S.ucfg))for(const x of (S.ucfg[k].sheets||[])){x.owner=k;a.push(x);}
@@ -352,7 +352,7 @@ const fixMot=(sh,r)=>{const k=motKeys(sh);if(k){const a=String(r[k.m1]??'').trim
 /* Perfiles: Monitor (rol interno «editor») y Formador (rol interno «lector»). Solo comparten la hoja Asesores. */
 const isFor=()=>S.role==='lector';
 const isFm=sh=>!!sh&&(!!sh.fm||sh.only==='formador');
-const hideSheet=sh=>{if(!sh||S.isAdmin||sh.kind==='master')return false;if(isFor())return !(isFm(sh)&&(!sh.owner||sh.owner===S.uid));return isFm(sh)||(!sh.owner&&!isCollab(sh));};
+const hideSheet=sh=>{if(sh&&sh.src&&!S.isAdmin)return true;if(!sh||S.isAdmin||sh.kind==='master')return false;if(isFor())return !(isFm(sh)&&(!sh.owner||sh.owner===S.uid));return isFm(sh)||(!sh.owner&&!isCollab(sh));};
 const canS=sh=>!!sh&&(S.isAdmin||((S.role==='editor'||(isFor()&&!!sh.fm))&&!!sh.owner&&sh.owner===S.uid));
 /* canW: puede agregar filas. canRow: puede modificar esa fila. En hojas colaborativas (Control, Feedback) el editor agrega y solo modifica lo que subió él. */
 const canW=sh=>!!sh&&(S.isAdmin||(isFor()&&!!sh.fm&&sh.owner===S.uid)||(isFor()&&isFm(sh)&&isCollab(sh))||(S.role==='editor'&&!isFm(sh)&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback))));
@@ -433,7 +433,7 @@ function fbCore(rows,sh,c){
   }}
   return out;}
 function cellValue(sh,row,col,p,fbi){
-  if(col.derived)return p?(p[col.derived]??''):'';
+  if(col.derived)return p?(col.derived==='estado'?(p.estado||'ACTIVO'):(p[col.derived]??'')):'';
   if(col.auto==='up')return upName(row)||'—';
   if(col.auto==='rev'){const B=blocksOf(sh);return B?B.filter((b,i)=>revOn(row,b,i)).map(b=>b.label).join(','):'';}
   if(col.auto==='mod')return row._by?((isCollab(sh)&&row._by===qualOf(row)?'':row._by+' · ')+fmtStamp(row._at)):'';
@@ -510,9 +510,9 @@ function subscribe(){
   const err=e=>{const m=(e&&e.code==='invalid_argument')?'Sin permiso de lectura: publica en Firebase las reglas nuevas (archivo firestore.rules) y recarga con Ctrl+F5.':((e&&e.message)||'Error de conexión');setStatus('err',m);if(e&&e.code==='invalid_argument')toast(m,'err');};
   db.doc('config/main').onSnapshot(s=>{
     if(!S.cfgSaving)S.config=s.exists?s.data():null;
-    S.cfgLoaded=true;S.cr++;clearTimeout(timer);S.shellKey='';ensureTab();applyRemote();ensureStd();ensureCollab();refresh();setStatus('ok');},err);
+    S.cfgLoaded=true;S.cr++;clearTimeout(timer);S.shellKey='';ensureTab();applyRemote();ensureStd();ensureCollab();ensureEstado();refresh();setStatus('ok');},err);
   const onU=(k,d)=>{if(S.cfgSaving)return;if(d&&d.sheets){S.ucfg[k]={sheets:d.sheets,rev:d.rev||0};S.cwritten[k]=JSON.stringify(d.sheets);}else delete S.ucfg[k];};
-  const afterU=()=>{S.cr++;S.shellKey='';ensureTab();applyRemote();refresh();};
+  const afterU=()=>{S.cr++;S.shellKey='';ensureTab();applyRemote();ensureEstado();refresh();};
   if(S.isAdmin)db.collection('usheets').onSnapshot(snap=>{const seen=new Set();snap.docs.forEach(d=>{seen.add(d.id);onU(d.id,d.data());});for(const k of Object.keys(S.ucfg))if(!seen.has(k)&&!S.cfgSaving)delete S.ucfg[k];afterU();},err);
   else if(S.uid)db.doc('usheets/'+S.uid).onSnapshot(s=>{onU(S.uid,s.exists?s.data():null);afterU();},err);
   for(const cn of ['master','chunks'])db.collection(cn).onSnapshot(snap=>{
@@ -526,7 +526,7 @@ function renderStatus(){
     S.mem?'Sin conexión: los cambios no se guardan':S.status==='busy'?'Guardando…':S.status==='err'?(S.err||'Error'):(S.canWrite?'Guardado':'Solo lectura'));}
 function ensureTab(){
   const cs=sheetById(S.tab);
-  const ok=(S.tab==='conteo'&&!isFor())||(S.tab==='capconteo'&&(isFor()||S.isAdmin))||S.tab==='inicio'||(!!cs&&!hideSheet(cs));
+  const ok=S.tab==='conteo'||(S.tab==='capconteo'&&(isFor()||S.isAdmin))||S.tab==='inicio'||(!!cs&&!hideSheet(cs));
   if(!ok)S.tab=S.role!=='admin'?'inicio':(sheets().find(s=>s.kind!=='master')?.id||'dotacion');}
 function setTab(t){S.tab=t;if(S.isAdmin){const x=sheetById(t);const g=(t==='capconteo'||(x&&isFm(x)))?'formador':(t==='conteo'||(x&&x.kind!=='master'))?'monitor':null;if(g){S.grp=g;try{localStorage.setItem('ba_grp',g);}catch(e){}}}S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.noMot=false;S.page=1;S.sel=new Set();S.sort=null;S.colFs[S.tab]=S.colF;S.colF=S.colFs[t]||{};S.shellKey='';
   try{localStorage.setItem('ba_tab',t);}catch(e){}render();}
@@ -534,14 +534,14 @@ const tabIcon=sh=>sh.kind==='master'?'👥 ':isFm(sh)?'🧑‍🏫 ':(sh.id==='c
 function renderTabs(){
   const box=$('#tabs');box.replaceChildren();
   const rank=sh=>sh.kind==='master'?0:isFm(sh)?1:((sh.id==='control'||nrm(sh.name)==='control')&&!sh.owner)?1:(sh.batchOf&&!sh.owner)?2:(sh.feedback&&!sh.owner)?3:5;
-  const vis=sheets().filter(sh=>!hideSheet(sh));
+  const vis=sheets().filter(sh=>!hideSheet(sh)&&!sh.src);
   if(!S.grp){try{S.grp=localStorage.getItem('ba_grp')||'monitor';}catch(e){S.grp='monitor';}}
   const owners=new Map();for(const x of vis)if(x.fm&&x.owner)owners.set(x.owner,x.ownerName||'Formador');
   let list=vis;
   if(S.isAdmin)list=vis.filter(x=>x.kind==='master'||(S.grp==='formador'?isFm(x)&&(!S.capOwner||x.owner===S.capOwner):!isFm(x)));
   const items=list.map((sh,i)=>({sh,i,k:rank(sh)}));
   if(S.isAdmin){if(S.grp==='formador')items.push({capconteo:true,i:-1,k:4});else items.push({conteo:true,i:-1,k:4});}
-  else if(isFor())items.push({capconteo:true,i:-1,k:4});
+  else if(isFor()){items.push({conteo:true,i:-1,k:4});items.push({capconteo:true,i:-1,k:5});}
   else items.push({conteo:true,i:-1,k:4});
   items.push({home:true,i:-2,k:-1});
   items.sort((a,b)=>a.k-b.k||a.i-b.i);
@@ -553,7 +553,7 @@ function renderTabs(){
     return els;};
   for(const it of items){
     if(it.home){box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='inicio',onclick:()=>setTab('inicio')},'🏠 Inicio'));continue;}
-    if(it.conteo){if(S.isAdmin&&!segDone){segDone=true;box.append(...seg());}box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='conteo',onclick:()=>setTab('conteo')},'📊 Conteo mensual'));continue;}
+    if(it.conteo){if(S.isAdmin&&!segDone){segDone=true;box.append(...seg());}box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='conteo',onclick:()=>setTab('conteo')},'📊 Monitoreo mensual'));continue;}
     if(it.capconteo){if(S.isAdmin&&!segDone){segDone=true;box.append(...seg());}box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='capconteo',onclick:()=>setTab('capconteo')},'📊 Conteo capacitaciones'));continue;}
     const sh=it.sh;const n=(S.data[sh.id]||[]).length;
     if(S.isAdmin&&!segDone&&sh.kind!=='master'){segDone=true;box.append(...seg());}
@@ -580,7 +580,7 @@ function buildShell(sh){
   const main=$('#main');main.replaceChildren();
   const ui=S.ui={};const master=sh.kind==='master';
   const count=h('span',{class:'hint'});ui.count=count;
-  const note=sh.batchOf?'Lote de feedback que va rotando. Aquí ves si el asesor ya cometió el mismo motivo este mes (cuenta el historial). Cuando lo revises, pásalo al historial: no se duplican registros y estas filas aún no entran al Conteo mensual.':master?'Lista única de asesores. Las demás hojas toman de aquí el nombre, coordinador, piso y región; no hay que buscar nada.'
+  const note=sh.batchOf?'Lote de feedback que va rotando. Aquí ves si el asesor ya cometió el mismo motivo este mes (cuenta el historial). Cuando lo revises, pásalo al historial: no se duplican registros y estas filas aún no entran al Monitoreo mensual.':master?'Lista única de asesores. Las demás hojas toman de aquí el nombre, coordinador, piso y región; no hay que buscar nada.'
     :(sh.link?'Escribe solo el DNI o usuario: el nombre, coordinador, piso y región se completan solos desde Asesores.':'Hoja libre, sin enlace a Asesores.');
   const roNote=(canW(sh)&&isCollab(sh)&&!S.isAdmin)?' (Puedes agregar filas; solo modificas las que subiste tú.)':canW(sh)?'':(sh.feedback&&isCollab(sh)?' (Historial: solo lectura. El administrador lo gestiona.)':(master?' (Solo lectura: solo el administrador modifica esta lista.)':sh.owner?' (Solo lectura.)':' (Hoja compartida: solo lectura.)'));
   const friendly=(!S.isAdmin)?(sh.batchOf?'Aquí cargas tu feedback. Cuando lo revises, pásalo al historial con el botón azul: solo se pasa lo que tú subiste.':isFm(sh)?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega el usuario E de cada uno y listo: el DNI, nombre, coordinador, piso y región salen solos.':(isCollab(sh)&&!sh.feedback&&!sh.multi)?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega los DNI y listo: el nombre y el coordinador salen solos. Para anotar un SOT, abre «Filtros y semanas» y elige la semana.':(sh.feedback?'Historial de feedback: aquí solo puedes mirar.':master?'Lista de todos los asesores: aquí solo puedes mirar.':(canW(sh)?null:'Aquí solo puedes mirar.'))):null;
@@ -610,11 +610,11 @@ function buildShell(sh){
   if(pasteOnly&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openFbFormCfg,title:'Configura cómo se llena el formulario desde cada fila'},'⚙️ Autollenado del formulario'));
   {const g=(sh.id==='control'||nrm(sh.name)==='control')&&!master?'control':(sh.batchOf?'feedback':'');const fl=g?getLinks().filter(x=>x.g===g):[];
     if(fl.length)acts.append(h('div',{class:'bar',style:'gap:6px;align-items:center'},h('span',{class:'hint'},'Formularios:'),...fl.map(x=>linkBtn(x))));}
-  if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:sh.multi||master?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
-  if(W&&!simple)acts.append(h('button',{class:pasteOnly?'btn primary':'btn',onclick:()=>openImport(sh)},pasteOnly?'Pegar desde Excel':'Importar / pegar desde Excel'));
-  if(W&&!simple&&!pasteOnly)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
+  if(master&&S.isAdmin){acts.append(h('button',{class:'btn primary',onclick:()=>openDotSync()},'Actualizar dotación desde archivo'));acts.append(h('button',{class:'btn',onclick:()=>openDotSync('edit')},'✏️ Editar hojas de dotación'));}
+  if(W&&!simple&&!pasteOnly&&!master)acts.append(h('button',{class:sh.multi?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
+  if(W&&!simple&&!master)acts.append(h('button',{class:pasteOnly?'btn primary':'btn',onclick:()=>openImport(sh)},pasteOnly?'Pegar desde Excel':'Importar / pegar desde Excel'));
+  if(W&&!simple&&!pasteOnly&&!master)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
   if((S.isAdmin||S.role==='editor')&&sh.batchOf)acts.append(h('button',{class:'btn primary',onclick:()=>openPass(sh)},'Pasar al historial →'));
-  if(master&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openDotSync},'Actualizar dotación desde archivo'));
   if(canS(sh)&&!isFor())acts.append(h('button',{class:'btn',onclick:()=>openColumns(sh)},'Columnas'));
   if(isFm(sh)&&sh.fm&&canS(sh))acts.append(h('button',{class:'btn',onclick:()=>openCapRegions(sh)},'Regiones'));
   if(S.isAdmin&&!master&&!sh.batchOf&&!sh.feedback&&sh.link&&!blocksOf(sh))acts.append(h('button',{class:'btn',onclick:()=>{if(addSotBlocks(sh)){S.config&&saveConfig();S.shellKey='';toast('Se agregaron las 5 semanas de revisión.');}}},'Agregar semanas SOT'));
@@ -732,6 +732,7 @@ function renderTable(){
       if(c.auto==='al'&&v)content=h('span',{class:'pill '+(String(v).startsWith('CRÍT')?'bad':String(v).startsWith('REINC')?'warn':String(v).startsWith('DUPL')?'mute':'ok')},v);
       if(c.auto==='reg'&&v)content=h('span',{class:'pill '+(v==='OK'?'ok':'mute')},v);
       if(c.auto==='mes'&&v)content=fmtMes(v);
+      if(c.derived==='estado'&&v)content=h('span',{class:'pill '+(v==='BAJA'?'bad':'ok')},v);
       const td=h('td',{class:[c.derived?'der':'',editable?'ed':'',bOff?'dis':'',needM?'need':'',c.auto==='rev'?'revc':'',c.type==='long'?'long':'',((c.role&&c.role!=='name')||/^(SOT|ID|TICKET|DNI)/.test(strip(c.label)))?'mono':'',c.type==='number'||c.type==='calc'?'num':''].join(' '),title:c.type==='long'?String(v):(c.derived?'Se completa desde Asesores':'')},content);
       td.dataset.r=r._id;td.dataset.k=c.key;td.addEventListener('mousedown',()=>setCur(td,true));
       if(editable){td._ed=init=>startEdit(td,sh,r,c,init);td.addEventListener('click',()=>startEdit(td,sh,r,c));}
@@ -977,7 +978,7 @@ function openQuickAdd(sh){
   const roles=getRoles(sh);
   const ta=h('textarea',{rows:7,id:'qaTa',placeholder:isFm(sh)?'Un usuario por línea. Ejemplo:\nE761723\nE762133':'Un DNI o usuario por línea. Ejemplo:\n70868430\nE761723'});
   const prev=h('div'),chk=h('input',{type:'checkbox',id:'qaForce',checked:true});
-  const others=sheets().filter(s=>s.id!==sh.id&&s.kind!=='master'&&s.link);
+  const others=sheets().filter(s=>s.id!==sh.id&&s.kind!=='master'&&s.link&&!s.src);
   const selO=h('select',{id:'qaFrom','aria-label':'Copiar de otra hoja'},h('option',{value:''},'Copiar la lista de otra hoja…'),others.map(s=>h('option',{value:s.id},s.name)));
   let items=[];
   const calc=()=>{
@@ -987,7 +988,8 @@ function openQuickAdd(sh){
       let st=p?'Nuevo':'No encontrado';if(seen.has(key))st='Repetido';else if(ex.has(key))st='Ya está en la hoja';seen.add(key);items.push({t,p,st,by:st==='Ya está en la hoja'?upName(exRow.get(key)||{}):''});}
     const n=items.filter(i=>i.st==='Nuevo'||(i.st==='No encontrado'&&chk.checked)).length;
     prev.replaceChildren(items.length?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Dato','Asesor','Coordinador','Estado'].map(x=>h('th',null,x)))),
-      h('tbody',null,items.map(i=>h('tr',null,h('td',{class:'mono'},i.t),h('td',null,i.p?.nombre||'—'),h('td',null,i.p?.coordinador||'—'),h('td',null,h('span',{class:'pill '+(i.st==='Nuevo'?'ok':i.st==='No encontrado'?'warn':'bad')},i.st==='Nuevo'||i.st==='No encontrado'?i.st:'⚠ '+i.st+(i.by?' · subido por '+i.by:'')))))))):'');
+      h('tbody',null,items.map(i=>h('tr',null,h('td',{class:'mono'},i.t),h('td',null,i.p?.nombre||'—'),h('td',null,i.p?.coordinador||'—'),h('td',null,h('span',{class:'pill '+(i.st==='Nuevo'?'ok':i.st==='No encontrado'?'warn':'bad')},i.st==='Nuevo'||i.st==='No encontrado'?i.st+(i.p&&i.p.estado==='BAJA'?' · ⛔ BAJA':''):'⚠ '+i.st+(i.by?' · subido por '+i.by:'')))))))):'');
+    {const bj=items.filter(i=>i.p&&i.p.estado==='BAJA'&&i.st==='Nuevo');if(bj.length)prev.prepend(h('div',{class:'banner'},'⛔ '+bj.length+' asesor(es) figuran en BAJA: '+bj.slice(0,5).map(i=>i.t+(i.p.fecha_baja?' (baja '+i.p.fecha_baja+')':'')).join(', ')+(bj.length>5?'…':'')+'. Se agregan igual, marcados BAJA.'));}
     {const d=items.filter(i=>i.st==='Ya está en la hoja'||i.st==='Repetido');if(d.length)prev.prepend(h('div',{class:'banner'},'⚠ Alerta: '+d.length+' documento(s) repetido(s) — '+d.slice(0,5).map(i=>i.t+(i.by?' (subido por '+i.by+')':'')).join(', ')+(d.length>5?'…':'')+'. No se agregan de nuevo.'));}
     m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:n?'Agregar '+n+' asesor'+(n===1?'':'es'):'Agregar',primary:true,disabled:!n,onClick:apply}]);};
   const apply=()=>{const rows=S.data[sh.id]||(S.data[sh.id]=[]);let n=0;
@@ -1016,7 +1018,7 @@ function openRowForm(sh){
     const id={doc:roles.doc?inputs[roles.doc].value:'',user:roles.user?inputs[roles.user].value:'',name:roles.name?inputs[roles.name].value:''};
     const p=resolveIdent(id);
     if(!Object.values(id).some(Boolean)){pbox.className='persona';pbox.textContent='Escribe el DNI o usuario para ver al asesor.';return;}
-    pbox.className='persona '+(p?'ok':'no');pbox.textContent=p?'✓ '+(p.nombre||'')+' · '+(p.coordinador||'sin coordinador')+' · '+(p.piso||'')+' · '+(p.region||''):'⚠ No está en Asesores. Se guardará igual, marcado «Sin enlace».';};
+    pbox.className='persona '+(p?'ok':'no');pbox.textContent=p?(p.estado==='BAJA'?'⛔ BAJA · ':'✓ ')+(p.nombre||'')+' · '+(p.coordinador||'sin coordinador')+' · '+(p.piso||'')+' · '+(p.region||''):'⚠ No está en Asesores. Se guardará igual, marcado «Sin enlace».';};
   const grid=h('div',{class:'grid2'});
   for(const c of fields){
     const inp=c.type==='long'?h('textarea',{rows:3,id:'f_'+c.key}):h('input',{type:c.type==='date'?'date':'text',id:'f_'+c.key,list:optList(c)?'dl_'+c.key:c.role==='user'?'dlUsers':c.role==='doc'?'dlDocs':null,autocomplete:'off',placeholder:optList(c)?'Escribe o elige…':''});
@@ -1163,13 +1165,14 @@ function renderHome(){
   const asN=()=>{const set=new Set();for(const x of mySh)for(const r of (S.data[x.id]||[])){const p=resolveRow(x,r);set.add(p?personaKey(p):String(r.usuario||'').toUpperCase());}set.delete('');return set.size;};
   const cardsF=[card('➕','Crear una capacitación','Cada capacitación es una hoja con su nombre. Todas tienen el mismo formato.','Nueva capacitación',openNewTraining,mySh.length+' capacitaciones',false),
     card('📊','Ver el conteo','Cuántos asesores recibieron cada capacitación y cuántas capacitaciones tiene cada asesor.','Ver conteo',()=>setTab('capconteo'),'',false),
+    card('🎯','Ver el monitoreo mensual','Los errores del mes de cada asesor y si se repiten (solo lectura).','Ver monitoreo mensual',()=>setTab('conteo'),'',false),
     card('👥','Consultar Asesores','La lista general de asesores, con su coordinador, piso y región.','Ver Asesores',()=>setTab('dotacion'),'',false)];
   const cards=isFor()?cardsF:[
     card('➕','Agregar mis asesores','Pega los DNI de los asesores que supervisas. El nombre y el coordinador salen solos.','Agregar asesores',()=>{if(goSheet(ctl))openQuickAdd(ctl);},ctl?mine(ctl)+' asesores tuyos':'',!ctl),
     card('📝','Anotar SOT / ticket de la semana','Abre tus asesores y escribe el SOT, ticket, ID y fecha. Marca la semana que quieres ver.','Ir a mis asesores',()=>{S.mine=true;S.showFilt=true;goSheet(ctl);},'',!ctl),
     card('📋','Cargar mi feedback','Registra un feedback nuevo. El motivo se elige de una lista.','Nuevo feedback',()=>{if(goSheet(fbk))openRowForm(fbk);},fbk?mine(fbk)+' por pasar':'',!fbk),
     card('📤','Pasar mi feedback al historial','Cuando termines de revisar tu feedback, mándalo al historial. Solo se pasa lo que tú subiste.','Pasar al historial',()=>{if(goSheet(fbk))openPass(fbk);},'',!fbk),
-    card('📊','Ver el conteo del mes','Mira cuántos errores tiene cada asesor y si se repiten.','Ver conteo mensual',()=>setTab('conteo'),'',false)];
+    card('📊','Ver el conteo del mes','Mira cuántos errores tiene cada asesor y si se repiten.','Ver monitoreo mensual',()=>setTab('conteo'),'',false)];
   const lk=getLinks().filter(x=>S.isAdmin||(isFor()?(x.g==='formador'||x.g==='otros'):x.g!=='formador')),grp=(g,t)=>{const a=lk.filter(x=>x.g===g).map(linkBtn).filter(Boolean);return a.length?h('div',{style:'margin-bottom:10px'},h('div',{class:'hint',style:'font-weight:600;margin-bottom:4px'},t),h('div',{class:'bar',style:'gap:6px'},a)):null;};
   const capPanel=isFor()&&mySh.length?h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,'Mis capacitaciones'),h('div',{class:'bar',style:'gap:6px'},mySh.map(x=>h('button',{class:'btn',onclick:()=>setTab(x.id)},'🧑‍🏫 '+x.name+' · '+(S.data[x.id]||[]).length))))):null;
   const lkPanel=h('div',{class:'pad'},h('h3',null,'Formularios y archivos'),grp('control','Control'),grp('feedback','Feedback'),grp('formador','Formadores'),grp('otros','Archivos'),lk.length?null:h('p',{class:'hint'},'Aún no hay enlaces.'),S.isAdmin?h('button',{class:'btn',onclick:openLinks},'Añadir o quitar enlaces'):null);
@@ -1181,7 +1184,7 @@ function openHelp(){
     ...(stepsF?[step('1','Crea una capacitación','En «Inicio» pulsa «Nueva capacitación» y ponle el nombre de la capacitación que vas a dar. Se crea una hoja con el mismo formato que las demás.'),step('2','Agrega a los asesores','Dentro de la hoja pulsa «+ Agregar asesores» y pega los usuarios E, uno por línea. El DNI, nombre, coordinador y región salen solos.'),step('3','Mira el conteo','En «Conteo capacitaciones» ves cuántos asesores recibieron cada capacitación y cuántas capacitaciones tiene cada asesor.')]:[step('1','Agrega tus asesores','En «Inicio» pulsa «Agregar asesores». Pega los DNI (uno por línea) y pulsa Agregar. Si algún DNI ya lo subió otra persona, te avisa en rojo.'),
     step('2','Anota las revisiones','Entra a «Control», pulsa «Filtros y semanas» y marca la semana. Escribe el SOT, ticket, ID y fecha haciendo clic en la celda. Solo puedes cambiar las filas que subiste tú.'),
     step('3','Carga y pasa tu feedback','En «Feedback» agrega tu registro (el motivo se elige de una lista) y, al terminar, pulsa «Pasar al historial». Solo pasa lo tuyo.'),
-    step('4','Mira el conteo','En «Conteo mensual» ves cuántos errores tiene cada asesor y quién calificó.')]),
+    step('4','Mira el conteo','En «Monitoreo mensual» ves cuántos errores tiene cada asesor y quién calificó.')]),
     step('⌨️','Atajos para ir más rápido','Flechas y Tab para moverte entre celdas · Enter para editar · escribe directo para reemplazar · Ctrl+C copia la celda · Delete la borra · Esc cancela.'),
     h('p',{class:'hint'},'Todo se guarda solo. Los filtros y las semanas que muestras u ocultas solo cambian lo que ves tú, no lo que ven los demás.')],actions:[]});
   m.setActions([{label:'Entendido',primary:true,onClick:()=>m.close()}]);}
@@ -1227,8 +1230,8 @@ function fbHdr(sh){
 function fbCoord(sh){
   const cols=sh.columns.filter(c=>c.key!=='d_coord'&&c.key!=='d_region');
   const co=sh.columns.find(c=>c.key==='d_coord')||{key:'d_coord',label:'COORDINADOR',type:'text',derived:'coordinador'};
-  const rg=sh.columns.find(c=>c.key==='d_region')||{key:'d_region',label:'REGIÓN',type:'text',derived:'region'};
-  co.label='COORDINADOR';rg.label='REGIÓN';
+  const rg=sh.columns.find(c=>c.key==='d_region')||{key:'d_region',label:'REGIÓN / GESTIÓN',type:'text',derived:'region'};
+  co.label='COORDINADOR';rg.label='REGIÓN / GESTIÓN';
   const i=cols.findIndex(c=>c.key==='d_nombre');cols.splice(i<0?cols.length:i+1,0,co,rg);
   sh.columns=cols;sh.hdrV=3;return true;}
 STD_SHEETS.forEach(fbHdr);
@@ -1246,6 +1249,21 @@ function addSotBlocks(sh){
   const add=sotBlockCols().filter(c=>!have.has(c.key));const i=sh.columns.findIndex(c=>c.key==='obs');
   if(i>=0)sh.columns.splice(i,0,...add);else sh.columns.push(...add);return true;}
 /* Control, Feedback e Historial Feedback son colaborativas: los editores agregan filas y solo modifican las suyas. */
+/* Estado (ACTIVO / BAJA) enlazado desde Asesores en toda hoja enlazada con coordinador/región. */
+function ensureEstado(){
+  if(S.mem||!S.cfgLoaded||!S.config)return;let ch=false;
+  const master=sheetById('dotacion');
+  if(S.isAdmin&&master){const rc=master.columns.find(c=>c.key==='region');if(rc&&rc.label!=='REGIÓN / GESTIÓN'){rc.label='REGIÓN / GESTIÓN';ch=true;}}
+  for(const sh of sheets()){if(sh.kind==='master'||!(S.isAdmin||sh.owner===S.uid))continue;for(const c of sh.columns)if(c.derived==='region'&&c.label!=='REGIÓN / GESTIÓN'){c.label='REGIÓN / GESTIÓN';ch=true;}}
+  if(S.isAdmin&&master)for(const [k,l] of [['estado','ESTADO'],['fecha_baja','FECHA DE BAJA'],['motivo','MOTIVO DE BAJA']])if(!master.columns.some(c=>c.key===k)){master.columns.push({key:k,label:l,type:'text'});ch=true;}
+  for(const sh of sheets()){
+    if(sh.kind==='master'||sh.feedback||sh.batchOf||!sh.link||sh.estDone)continue;
+    if(!(S.isAdmin||sh.owner===S.uid))continue;
+    const i=sh.columns.findIndex(c=>c.derived==='region');
+    if(i<0)continue;
+    sh.estDone=true;ch=true;
+    if(!sh.columns.some(c=>c.derived==='estado'))sh.columns.splice(i+1,0,{key:'d_estado',label:'ESTADO',type:'text',derived:'estado'});}
+  if(ch)saveConfig();}
 function ensureCollab(){
   if(!S.isAdmin||S.mem||!S.config||S.collabDone)return;S.collabDone=true;let ch=false;
   for(const sh of S.config.sheets)if(sh.collab===undefined&&isCollab(sh)){sh.collab=true;ch=true;}
@@ -1290,7 +1308,7 @@ function openColumns(sh){
     paint();};
   const m=modal({title:'Columnas de «'+(master?'Asesores':sh.name)+'»',wide:true,sub:'Los cambios se aplican a todos los que usan la hoja.',body:[
     master?null:h('div',{class:'field'},h('label',{for:'shName'},'Nombre de la hoja'),nameInp),
-    (!master&&!sh.feedback)?h('label',{class:'opt'},countChk,'Usar los asesores de esta hoja como lista del Conteo mensual'):null,
+    (!master&&!sh.feedback)?h('label',{class:'opt'},countChk,'Usar los asesores de esta hoja como lista del Monitoreo mensual'):null,
     (!master&&S.isAdmin&&!sh.owner)?h('label',{class:'opt'},collabChk,'Hoja colaborativa: los editores pueden agregar filas y solo modifican las que subieron ellos'):null,
     list,
     h('div',{class:'field'},h('span',{class:'lab'},'Agregar columna'),h('div',{class:'row'},newLab,newType,h('button',{class:'btn',onclick:()=>{const l=newLab.value.trim();if(!l){toast('Escribe el nombre de la columna.','err');return;}
@@ -1308,13 +1326,13 @@ function openColumns(sh){
 
 /* ---- Nueva hoja ---- */
 /* ---- Capacitaciones del Formador: todas las hojas son iguales ---- */
-const CAP_COLS=[{key:'usuario',label:'USUARIO E',type:'text',role:'user'},{key:'d_doc',label:'DNI',type:'text',derived:'documento'},{key:'d_nombre',label:'ASESOR',type:'text',derived:'nombre'},{key:'d_coord',label:'COORDINADOR',type:'text',derived:'coordinador'},{key:'d_region',label:'REGIÓN',type:'text',derived:'region'},{key:'notas',label:'NOTAS',type:'text'}];
+const CAP_COLS=[{key:'usuario',label:'USUARIO E',type:'text',role:'user'},{key:'d_doc',label:'DNI',type:'text',derived:'documento'},{key:'d_nombre',label:'ASESOR',type:'text',derived:'nombre'},{key:'d_coord',label:'COORDINADOR',type:'text',derived:'coordinador'},{key:'d_region',label:'REGIÓN / GESTIÓN',type:'text',derived:'region'},{key:'d_estado',label:'ESTADO',type:'text',derived:'estado'},{key:'notas',label:'NOTAS',type:'text'}];
 const capSheets=()=>sheets().filter(x=>x.fm&&x.kind==='sheet');
 const dotRegions=()=>{const m=new Map();for(const r of S.data.dotacion||[]){const g=String(r.region||'').trim();if(g)m.set(nrm(g),g);}return [...m.values()].sort((a,b)=>a.localeCompare(b,'es'));};
 function regionPicker(sel){
   const all=dotRegions();const set=new Set((sel&&sel.length?sel:all).map(nrm));
   const boxes=all.map(g=>{const c=h('input',{type:'checkbox',checked:set.has(nrm(g))});c.dataset.r=g;return c;});
-  const el=h('div',{class:'field'},h('label',null,'Regiones a las que se brinda'),
+  const el=h('div',{class:'field'},h('label',null,'Región / Gestión a la que se brinda'),
     h('div',{class:'row',style:'gap:6px;flex-wrap:wrap;margin:6px 0'},h('button',{type:'button',class:'btn sm',onclick:()=>boxes.forEach(b=>b.checked=true)},'Marcar todas'),h('button',{type:'button',class:'btn sm',onclick:()=>boxes.forEach(b=>b.checked=false)},'Quitar todas')),
     h('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px'},boxes.map(b=>h('label',{class:'opt',style:'margin:0'},b,b.dataset.r))));
   return {el,get:()=>boxes.filter(b=>b.checked).map(b=>b.dataset.r),n:all.length};}
@@ -1349,7 +1367,7 @@ function renderCapConteo(){
   const own=S.isAdmin?S.capOwner:'';
   const base=capRows(S.capMonth,own);
   // objetivo: asesores de la dotación en las regiones de cada capacitación
-  const dot=(S.data.dotacion||[]).map(r=>({key:personaKey(r),user:r.usuario||'',name:r.nombre||'',coord:r.coordinador||'',region:r.region||'',rk:nrm(r.region||'')}));
+  const dot=(S.data.dotacion||[]).filter(r=>r.estado!=='BAJA').map(r=>({key:personaKey(r),user:r.usuario||'',name:r.nombre||'',coord:r.coordinador||'',region:r.region||'',rk:nrm(r.region||'')}));
   const tgtOf=sh=>{const rs=sh.regions&&sh.regions.length?new Set(sh.regions.map(nrm)):null;const m=new Map();for(const d of dot)if(!rs||rs.has(d.rk))m.set(d.key,d);return m;};
   const capMap=new Map();
   for(const x of capSheets().filter(x=>!own||x.owner===own)){const k=nrm(x.name);let c=capMap.get(k);if(!c){c={k,name:x.name,fm:new Set(),set:new Set(),n:0,tgt:new Map()};capMap.set(k,c);}if(x.ownerName)c.fm.add(x.ownerName);for(const [a,b] of tgtOf(x))c.tgt.set(a,b);}
@@ -1382,7 +1400,7 @@ function renderCapConteo(){
   const src=pend?pendList:ases;
   const shown=q?src.filter(a=>nrm([a.user,a.name,a.coord,a.region].join(' ')).includes(q)):src;
   const tb=(heads,rowsF)=>h('div',{class:'scroll'},h('table',{class:'mini',style:'width:100%'},h('thead',null,h('tr',null,heads.map(x=>h('th',null,x)))),h('tbody',null,rowsF)));
-  const csv=()=>{const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';const L=[['Usuario E','Asesor','Coordinador','Región','Capacitaciones'].map(esc).join(',')];for(const a of shown)L.push([a.user,a.name,a.coord,a.region,[...a.caps.values()].map(c=>c.n).join(' · ')].map(esc).join(','));
+  const csv=()=>{const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';const L=[['Usuario E','Asesor','Coordinador','Región / Gestión','Capacitaciones'].map(esc).join(',')];for(const a of shown)L.push([a.user,a.name,a.coord,a.region,[...a.caps.values()].map(c=>c.n).join(' · ')].map(esc).join(','));
     const blob=new Blob(['﻿'+L.join('\n')],{type:'text/csv'});if(S.downloads)S.downloads.save({filename:'capacitaciones.csv',data:blob}).catch(()=>{});else{const a=h('a',{href:URL.createObjectURL(blob),download:'capacitaciones.csv'});document.body.append(a);a.click();a.remove();}};
   const selName=S.capSel&&capMap.get(S.capSel)?capMap.get(S.capSel).name:'';
   const selSh=S.capSel?capSheets().find(x=>nrm(x.name)===S.capSel&&(S.isAdmin||x.owner===S.uid)):null;
@@ -1397,15 +1415,15 @@ function renderCapConteo(){
       S.capSel?null:h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Avance por capacitación'),
         capList.length?bars(capList.map(c=>[c.name+(c.fm.size?' · '+[...c.fm].join(', '):''),{a:c.set.size,t:c.tgt.size||c.set.size}])):h('p',{class:'hint'},'Aún no hay capacitaciones en este periodo.'))),
       h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por coordinador'),bars(grp(a=>a.coord).slice(0,12)))),
-      h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por región'),bars(grp(a=>a.region))))),
+      h('div',{class:'panel'},h('div',{class:'pad'},h('h3',null,'Por región / gestión'),bars(grp(a=>a.region))))),
     h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,pend?'Pendientes de «'+selName+'»':selName?'Asesores de «'+selName+'»':'Detalle por asesor'),
       h('div',{class:'row',style:'gap:8px;flex-wrap:wrap;margin:8px 0'},selV,inp,h('button',{class:'btn sm',onclick:csv},'Descargar lista (CSV)'),h('span',{class:'hint'},shown.length+' asesor'+(shown.length===1?'':'es'))),
-      shown.length?tb(pend?['Usuario E','Asesor','Coordinador','Región']:selName?['Usuario E','Asesor','Coordinador','Región','Fecha']:['Usuario E','Asesor','Coordinador','Región','N.º','Capacitaciones'],shown.map(a=>pend?h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—')):selName?h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,[...a.caps.values()][0].f||'—')):h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,a.caps.size),h('td',null,[...a.caps.values()].map(c=>c.n).join(' · '))))):h('p',{class:'hint'},pend?'No faltan asesores: todos están capacitados.':'No hay asesores para mostrar.'))));}
+      shown.length?tb(pend?['Usuario E','Asesor','Coordinador','Región / Gestión']:selName?['Usuario E','Asesor','Coordinador','Región / Gestión','Fecha']:['Usuario E','Asesor','Coordinador','Región / Gestión','N.º','Capacitaciones'],shown.map(a=>pend?h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—')):selName?h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,[...a.caps.values()][0].f||'—')):h('tr',null,h('td',{class:'mono'},a.user),h('td',null,a.name||'—'),h('td',null,a.coord||'—'),h('td',null,a.region||'—'),h('td',null,a.caps.size),h('td',null,[...a.caps.values()].map(c=>c.n).join(' · '))))):h('p',{class:'hint'},pend?'No faltan asesores: todos están capacitados.':'No hay asesores para mostrar.'))));}
 function openNewSheet(){
   if(isFor()){openNewTraining();return;}
   if(!S.canCreate&&!S.mem){toast('No tienes permiso para crear hojas.','err');return;}
   const nm=h('input',{type:'text',id:'nsName',placeholder:'Ejemplo: Control Progra'});
-  const others=sheets().filter(s=>s.kind!=='master');
+  const others=sheets().filter(s=>s.kind!=='master'&&!s.src);
   const from=h('select',{id:'nsFrom','aria-label':'Hoja a copiar'},others.map(s=>h('option',{value:s.id},s.name)));
   let mode='copy';
   const countChk=h('input',{type:'checkbox',id:'nsCount'}),oneChk=h('input',{type:'checkbox',id:'nsOne',checked:true});
@@ -1417,7 +1435,7 @@ function openNewSheet(){
     radio('free','Hoja libre','Sin enlace a Asesores; tú defines las columnas.'),
     radio('file','Crear desde un Excel o texto pegado','Toma los encabezados y las filas del archivo.'),
     h('label',{class:'opt'},oneChk,'Una sola fila por asesor (si se desmarca, un asesor puede tener varios registros)'),
-    h('label',{class:'opt'},countChk,'Usar sus asesores como lista del Conteo mensual')],actions:[]});
+    h('label',{class:'opt'},countChk,'Usar sus asesores como lista del Monitoreo mensual')],actions:[]});
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Continuar',primary:true,onClick:()=>{
     const name=nm.value.trim();if(!name){toast('Escribe un nombre para la hoja.','err');return;}
     if(sheets().some(s=>strip(s.name)===strip(name))){toast('Ya existe una hoja con ese nombre.','err');return;}
@@ -1425,7 +1443,7 @@ function openNewSheet(){
     const base={id,name,kind:'sheet',link:true,multi:!oneChk.checked,countBase:countChk.checked,columns:[]};
     const D=(k,l)=>({key:'d_'+k,label:l,type:'text',derived:k});
     if(mode==='copy'){const src=sheetById(from.value);if(!src)return;base.columns=JSON.parse(JSON.stringify(src.columns));base.link=src.link;base.feedback=null;if(src.feedback){base.multi=src.multi;}}
-    else if(mode==='link')base.columns=[{key:'doc',label:'DNI',type:'text',role:'doc'},D('usuario','USUARIO E'),D('nombre','ASESOR'),D('coordinador','COORDINADOR'),D('piso','PISO'),D('region','REGIONES'),{key:'obs',label:'OBSERVACIONES',type:'long'}];
+    else if(mode==='link')base.columns=[{key:'doc',label:'DNI',type:'text',role:'doc'},D('usuario','USUARIO E'),D('nombre','ASESOR'),D('coordinador','COORDINADOR'),D('piso','PISO'),D('region','REGIÓN / GESTIÓN'),{key:'obs',label:'OBSERVACIONES',type:'long'}];
     else if(mode==='free'){base.link=false;base.multi=true;base.columns=[{key:'c1',label:'COLUMNA 1',type:'text'},{key:'c2',label:'COLUMNA 2',type:'text'},{key:'c3',label:'COLUMNA 3',type:'text'}];}
     else{m.close();openSheetFromFile(base);return;}
     m.close();addSheet(base);S.data[id]=[];S.tab=id;S.page=1;S.sel=new Set();
@@ -1444,7 +1462,7 @@ function openSheetFromFile(base){
     const useDer=h('input',{type:'checkbox',id:'nfDer',checked:true});
     const selSheet=sheetsIn.length>1?h('select',{id:'nfSheet','aria-label':'Hoja del archivo',onchange:e=>{si=+e.target.value;step2();}},sheetsIn.map((x,i)=>h('option',{value:i,selected:i===si},x.name))):null;
     const rowsUi=hdr.map((hd,j)=>h('tr',null,h('td',null,hd),h('td',{class:'mono'},String((s.rows[hr+1]||[])[j]??'').slice(0,26)),
-      h('td',null,kinds[j]?h('span',{class:'pill info'},{doc:'DNI',user:'Usuario',name:'Nombre',coordinador:'Coordinador',piso:'Piso',region:'Región'}[kinds[j]]):''),
+      h('td',null,kinds[j]?h('span',{class:'pill info'},{doc:'DNI',user:'Usuario',name:'Nombre',coordinador:'Coordinador',piso:'Piso',region:'Región / Gestión'}[kinds[j]]):''),
       h('td',null,h('select',{'aria-label':'Tipo de '+hd,onchange:e=>{types[j]=e.target.value;}},['text','long','number','date'].map(t=>h('option',{value:t,selected:types[j]===t},TYPES[t]))))));
     m.setBody(selSheet?h('div',{class:'field'},h('label',{for:'nfSheet'},'Hoja del archivo'),selSheet):null,
       h('p',{class:'hint'},'Estas serán las columnas de la nueva hoja. Si detectamos DNI o usuario, la hoja se enlaza con Asesores.'),
@@ -1469,40 +1487,59 @@ function openSheetFromFile(base){
   step1();}
 
 /* ---- Actualizar dotación desde el archivo de SharePoint ---- */
-function openDotSync(){
+function openDotSync(mode){
+  const fromSrc=false;
   if(!S.isAdmin){toast('Solo el administrador puede actualizar la lista de asesores.','err');return;}
-  const FIELDS=[['documento','Documento / DNI','doc'],['usuario','Usuario / Cuenta E','user'],['nombre','Nombre','name'],['coordinador','Coordinador','coordinador'],['piso','Piso','piso'],['region','Región','region']];
+  const FIELDS=[['documento','Documento / DNI','doc'],['usuario','Usuario / Cuenta E','user'],['nombre','Nombre','name'],['coordinador','Coordinador','coordinador'],['piso','Piso','piso'],['region','Región / Gestión','region']];
   const st={sheets:[],removeMissing:false,plan:null};
+  const MESES=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SETIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+  const MES_RX=MESES.map(n=>new RegExp(n.slice(0,3)==='SET'?'SETIEMBRE|SEPTIEMBRE|(^|[^A-Z])(SET|SEP)(?![A-Z])':n+'|(^|[^A-Z])'+n.slice(0,3)+'(?![A-Z])'));
+  const monthsOf=nm=>{const t=strip(nm);const r=[];MES_RX.forEach((rx,i)=>{if(rx.test(t))r.push(i);});return r;};
+  const curM=new Date().getMonth();
   const m=modal({title:'Actualizar dotación desde archivo',wide:true,sub:'Descarga «DOTACION RESTAURADA.xlsx» desde SharePoint y súbelo aquí. Se unifican todas sus hojas por DNI, usuario y nombre.',body:'',actions:[]});
+  const idbSet=(k,v)=>{try{const r=indexedDB.open('radar',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{try{r.result.transaction('kv','readwrite').objectStore('kv').put(v,k);}catch(e){}};}catch(e){}};
+  const saveCache=()=>idbSet('dotsrc',{at:Date.now(),sheets:st.sheets.map(x=>({name:x.name,rows:x.rows,hr:x.hr,hdr:x.hdr,map:x.map,useful:x.useful,cur:x.cur,old:x.old,baja:x.baja,on:x.on}))});
   const step1=()=>{m.setBody(dropZone(async f=>{try{
       const sh=await readFile(f);if(!sh.length)throw new Error('El archivo no tiene datos.');
       st.sheets=sh.map(s=>{const hr=detectHeader(s.rows,hs=>!!kindOf(hs));const hdr=(s.rows[hr]||[]).map(String);
         const map={};for(const [k,,syn] of FIELDS){const j=hdr.findIndex(x=>SYN[syn].includes(strip(x)));map[k]=j;}
         const useful=map.documento>=0||map.usuario>=0||map.nombre>=0;
-        return {name:s.name,rows:s.rows,hr,hdr,map,on:useful&&(map.documento>=0||map.usuario>=0)};});
-      step2();}catch(e){toast(e.message||'No se pudo leer el archivo','err');}},'Arrastra aquí el archivo de dotación (.xlsx) o haz clic para elegirlo'),
+        const mm=monthsOf(s.name),cur=mm.includes(curM),old=mm.length>0&&!cur,baja=/BAJA/.test(strip(s.name)),act=/ACTIVO/.test(strip(s.name))&&!baja;
+        if(baja){map.coordinador=-1;map.piso=-1;map.region=-1;map.fecha_baja=hdr.findIndex(x=>/FECHA.*BAJA|BAJA.*FECHA/.test(strip(x)));map.motivo=hdr.findIndex(x=>/^MOTIVO/.test(strip(x)));}
+        return {name:s.name,rows:s.rows,hr,hdr,map,useful,cur:cur||act,old,baja,on:useful&&!old&&(cur||act||baja)&&(map.documento>=0||map.usuario>=0)};});
+      st.hasCur=st.sheets.some(x=>x.cur&&x.useful&&!x.baja);
+      saveCache();step2();}catch(e){toast(e.message||'No se pudo leer el archivo','err');}},'Arrastra aquí el archivo de dotación (.xlsx) o haz clic para elegirlo'),
     h('p',{class:'hint'},'La página no puede abrir SharePoint por sí sola: el archivo se descarga y se sube aquí. Cada vez que cambie la dotación repite este paso y verás qué cambió antes de guardar.'));
     m.setActions([{label:'Cancelar',onClick:()=>m.close()}]);};
   const step2=()=>{
-    const blocks=st.sheets.map(s=>{
+    const mkBlock=s=>{
       const sels=FIELDS.map(([k,l])=>h('div',{class:'field'},h('label',null,l),h('select',{'aria-label':l+' en '+s.name,onchange:e=>{s.map[k]=+e.target.value;}},h('option',{value:-1},'— no está —'),s.hdr.map((x,j)=>h('option',{value:j,selected:s.map[k]===j},x||'(vacío)')))));
-      return h('div',{class:'panel pad'},h('label',{class:'opt'},h('input',{type:'checkbox',checked:s.on,onchange:e=>{s.on=e.target.checked;}}),h('b',null,'Hoja «'+s.name+'» ('+Math.max(0,s.rows.length-s.hr-1)+' filas)')),h('div',{class:'grid2',style:'margin-top:8px'},sels));});
-    m.setBody(h('p',{class:'hint'},'Marca las hojas que traen asesores y revisa las columnas detectadas. Si una persona aparece en varias hojas, sus datos se combinan en una sola fila.'),blocks,
+      const sels2=s.baja?[['fecha_baja','Fecha de baja'],['motivo','Motivo de baja']].map(([k,l])=>h('div',{class:'field'},h('label',null,l),h('select',{'aria-label':l+' en '+s.name,onchange:e=>{s.map[k]=+e.target.value;}},h('option',{value:-1},'— no está —'),s.hdr.map((x,j)=>h('option',{value:j,selected:s.map[k]===j},x||'(vacío)'))))):[];
+      return h('div',{class:'panel pad'},h('label',{class:'opt'},h('input',{type:'checkbox',checked:s.on,onchange:e=>{s.on=e.target.checked;}}),h('b',null,'Hoja «'+s.name+'» ('+Math.max(0,s.rows.length-s.hr-1)+' filas)')),h('div',{class:'grid2',style:'margin-top:8px'},sels,sels2));};
+    const mk=(s)=>{const b=mkBlock(s);if(s.cur){const lab=b.querySelector('b');if(lab)lab.append(' ',h('span',{class:'pill ok',style:'margin-left:6px'},/ACTIVO/.test(strip(s.name))&&!monthsOf(s.name).includes(curM)?'Prioritaria':'Mes actual'));}return b;};
+    const bajas=st.sheets.filter(x=>x.baja&&x.useful),prim=st.sheets.filter(x=>x.cur&&x.useful&&!x.baja),neut=st.sheets.filter(x=>!x.cur&&x.useful&&!x.old&&!x.baja),rest=st.sheets.filter(x=>!prim.includes(x)&&!neut.includes(x)&&!bajas.includes(x));
+    const grpDet=(t,arr,open)=>arr.length?h('details',{open:open?'':null,style:'margin:8px 0'},h('summary',{style:'cursor:pointer;font-weight:600'},t+' ('+arr.length+')'),arr.map(mk)):null;
+    const blocks=[prim.length?h('div',null,h('p',{class:'hint',style:'font-weight:600'},'Hojas prioritarias: '+MESES[curM].toLowerCase()+' (mes actual) y ACTIVOS'),prim.map(mk)):h('p',{class:'hint'},'No hay hojas con «'+MESES[curM].toLowerCase()+'» ni «ACTIVOS» en el nombre; marca a mano las que necesites.'),
+      bajas.length?h('div',null,h('p',{class:'hint',style:'font-weight:600'},'Hojas de bajas (asesores que ya no están: quedan con estado BAJA)'),bajas.map(mk)):null,
+      grpDet('Otras hojas con asesores (sin marcar; márcalas solo si las necesitas)',neut,false),
+      grpDet('Hojas de otros meses o sin columnas de asesores',rest,false)];
+    m.setBody(st.cacheAt?h('p',{class:'hint'},'Archivo guardado en este equipo ('+new Date(st.cacheAt).toLocaleString('es-PE')+'). ',h('button',{class:'btn sm',onclick:step1},'Subir otro archivo')):null,h('p',{class:'hint'},'Se priorizan las hojas del mes actual (' + MESES[curM].toLowerCase() + '). Las demás quedan sin marcar. Revisa las columnas detectadas. Si una persona aparece en varias hojas, sus datos se combinan en una sola fila.'),blocks,
       h('label',{class:'opt'},h('input',{type:'checkbox',onchange:e=>{st.removeMissing=e.target.checked;}}),'Quitar de Asesores a quienes ya no aparecen en el archivo (por defecto se conservan)'));
-    m.setActions([{label:'Atrás',onClick:step1},{label:'Ver cambios',primary:true,onClick:()=>{const p=consolidate();if(!p)return;st.plan=p;step3();}}]);};
+    m.setActions([{label:'Atrás',onClick:step1},{label:'Ver cambios',primary:true,onClick:()=>{const p=consolidate();if(!p)return;saveCache();st.plan=p;step3();}}]);};
   const consolidate=()=>{
     const people=[],ix={doc:new Map(),user:new Map(),name:new Map()};let rowsRead=0,merged=0;const conflicts=[];
     const clean=(k,v)=>{v=String(v??'').replace(/ /g,' ').replace(/\s+/g,' ').trim();if(k==='usuario')v=v.toUpperCase();if(/^#/.test(v))v='';return v;};
     for(const s of st.sheets.filter(x=>x.on)){
       for(const r of s.rows.slice(s.hr+1)){
-        const rec={};for(const [k] of FIELDS)rec[k]=s.map[k]>=0?clean(k,r[s.map[k]]):'';
+        const rec={};for(const [k] of FIELDS)rec[k]=s.map[k]>=0?clean(k,r[s.map[k]]):'';rec._baja=!!s.baja;if(s.baja){rec.fecha_baja=s.map.fecha_baja>=0?clean('fecha_baja',r[s.map.fecha_baja]):'';rec.motivo=s.map.motivo>=0?clean('motivo',r[s.map.motivo]):'';}
         if(!rec.documento&&!rec.usuario&&!rec.nombre)continue;rowsRead++;
         const d=nDoc(rec.documento),u=nUser(rec.usuario),n=nName(rec.nombre);
         let p=(d&&ix.doc.get(d))||(u&&ix.user.get(u))||(n&&ix.name.get(n))||null;
-        if(p){merged++;for(const [k] of FIELDS){if(!p[k])p[k]=rec[k];else if(rec[k]&&strip(rec[k])!==strip(p[k])&&k!=='documento')conflicts.push({who:p.nombre||p.usuario,k,a:p[k],b:rec[k],s:s.name});}}
-        else{p={...rec};people.push(p);}
+        if(p){merged++;if(rec._baja){p._baja=true;if(!p.fecha_baja)p.fecha_baja=rec.fecha_baja||'';if(!p.motivo)p.motivo=rec.motivo||'';}else p._act=true;for(const [k] of FIELDS){if(!p[k])p[k]=rec[k];else if(rec[k]&&strip(rec[k])!==strip(p[k])&&k!=='documento')conflicts.push({who:p.nombre||p.usuario,k,a:p[k],b:rec[k],s:s.name});}}
+        else{p={...rec};if(!rec._baja)p._act=true;people.push(p);}
         const dd=nDoc(p.documento),uu=nUser(p.usuario),nn=nName(p.nombre);
         if(dd&&!ix.doc.has(dd))ix.doc.set(dd,p);if(uu&&!ix.user.has(uu))ix.user.set(uu,p);if(nn&&!ix.name.has(nn))ix.name.set(nn,p);}}
+    for(const p of people){p.estado=p._baja?'BAJA':'ACTIVO';if(!p._baja){p.fecha_baja='';p.motivo='';}}
     if(!people.length){toast('No se encontraron personas. Revisa que hayas marcado hojas con DNI, usuario o nombre.','err');return null;}
     const old=S.data.dotacion||[],x=getIdx();const adds=[],ups=[];let same=0;const hit=new Set();
     for(const p of people){
@@ -1510,26 +1547,33 @@ function openDotSync(){
       if(!e){adds.push(p);continue;}
       hit.add(e._id);const ch=[];
       for(const [k,l] of FIELDS){if(p[k]&&strip(p[k])!==strip(e[k]||'')&&!(k==='documento'&&nDoc(p[k])===nDoc(e[k])))ch.push({k,l,old:e[k]||'',nv:p[k]});}
+      if(p.estado!==(e.estado||'ACTIVO'))ch.push({k:'estado',l:'Estado',old:e.estado||'ACTIVO',nv:p.estado});
+      if(p.estado==='BAJA'){for(const [k,l] of [['fecha_baja','Fecha de baja'],['motivo','Motivo']])if(p[k]&&strip(p[k])!==strip(e[k]||''))ch.push({k,l,old:e[k]||'',nv:p[k]});}
+      else if(e.estado==='BAJA'){for(const [k,l] of [['fecha_baja','Fecha de baja'],['motivo','Motivo']])if(e[k])ch.push({k,l,old:e[k],nv:''});}
       if(ch.length)ups.push({e,ch});else same++;}
     const missing=old.filter(r=>!hit.has(r._id));
-    return {people,adds,ups,same,missing,rowsRead,merged,conflicts};};
+    const nBaja=people.filter(p=>p.estado==='BAJA').length,overlap=people.filter(p=>p._baja&&p._act).length,react=ups.filter(u=>u.ch.some(c=>c.k==='estado'&&c.nv==='ACTIVO'&&c.old==='BAJA')).length;
+    return {people,adds,ups,same,missing,rowsRead,merged,conflicts,nBaja,overlap,react};};
   const step3=()=>{
     const p=st.plan;
-    m.setBody(h('div',{class:'kpis'},[['Filas leídas',p.rowsRead],['Repetidas (combinadas)',p.merged],['Personas nuevas',p.adds.length],['Con cambios',p.ups.length],['Sin cambios',p.same],['Ya no aparecen',p.missing.length]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))),
+    m.setBody(h('div',{class:'kpis'},[['Filas leídas',p.rowsRead],['Repetidas (combinadas)',p.merged],['Personas nuevas',p.adds.length],['Con cambios',p.ups.length],['Sin cambios',p.same],['Ya no aparecen',p.missing.length],['En BAJA',p.nBaja],['Reactivados',p.react]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))),
+      p.overlap?h('div',{class:'banner'},p.overlap+' persona(s) aparecen en una hoja de bajas y también en hojas activas: se marcaron BAJA (la hoja de bajas manda).'):null,
       p.conflicts.length?h('div',{class:'banner'},p.conflicts.length+' dato(s) distintos para una misma persona entre hojas del archivo. Se conservó el de la primera hoja marcada.'):null,
       (p.adds.length||p.ups.length)?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Acción','Persona','Detalle'].map(x=>h('th',null,x)))),
         h('tbody',null,[...p.ups.slice(0,50).map(u=>h('tr',null,h('td',null,h('span',{class:'pill info'},'Actualiza')),h('td',null,u.e.nombre||u.e.usuario),h('td',{class:'wrap'},u.ch.map(c=>c.l+': '+(c.old||'(vacío)')+' → '+c.nv).join(' · ')))),
           ...p.adds.slice(0,50).map(a=>h('tr',null,h('td',null,h('span',{class:'pill ok'},'Nuevo')),h('td',null,a.nombre||a.usuario),h('td',{class:'wrap'},[a.documento,a.usuario,a.coordinador,a.piso,a.region].filter(Boolean).join(' · '))))]))):h('p',{class:'hint'},'La dotación ya está al día.'),
-      p.missing.length?h('p',{class:'hint'},(st.removeMissing?'Se quitarán ':'Se conservarán ')+p.missing.length+' asesores que no aparecen en el archivo.'):null);
-    m.setActions([{label:'Atrás',onClick:step2},{label:'Aplicar',primary:true,disabled:!p.adds.length&&!p.ups.length&&!(st.removeMissing&&p.missing.length),onClick:()=>{
+      p.missing.length?h('p',{class:'hint'},(st.removeMissing?'Se quitarán ':'Se conservarán ')+p.missing.length+' asesores que no aparecen en '+(fromSrc?'las hojas de dotación.':'el archivo.')):null,
+      h('label',{class:'opt'},h('input',{type:'checkbox',checked:st.removeMissing,onchange:e=>{st.removeMissing=e.target.checked;}}),'Quitar de Asesores a quienes ya no aparecen'));
+    m.setActions([{label:'Atrás',onClick:fromSrc?()=>m.close():step2},{label:'Aplicar',primary:true,disabled:!p.adds.length&&!p.ups.length&&!(st.removeMissing&&p.missing.length),onClick:()=>{
       const rows=S.data.dotacion||(S.data.dotacion=[]);
       for(const u of p.ups){for(const c of u.ch)u.e[c.k]=c.nv;stamp(u.e);}
-      for(const a of p.adds){const r={_id:uid()};for(const [k] of FIELDS)if(a[k])r[k]=a[k];rows.push(stamp(r));}
+      for(const a of p.adds){const r={_id:uid()};for(const [k] of FIELDS)if(a[k])r[k]=a[k];r.estado=a.estado;if(a.estado==='BAJA'){if(a.fecha_baja)r.fecha_baja=a.fecha_baja;if(a.motivo)r.motivo=a.motivo;}rows.push(stamp(r));}
       if(st.removeMissing){const gone=new Set(p.missing.map(r=>r._id));S.data.dotacion=rows.filter(r=>!gone.has(r._id));}
       persist('dotacion',true);m.close();refresh();toast('Dotación actualizada: '+p.adds.length+' nuevos, '+p.ups.length+' con cambios.');}}]);};
+  const idbGet=k=>new Promise(res=>{try{const r=indexedDB.open('radar',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{try{const q=r.result.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null);}catch(e){res(null);}};r.onerror=()=>res(null);}catch(e){res(null);}});
+  if(mode==='edit'){idbGet('dotsrc').then(c=>{if(c&&c.sheets&&c.sheets.length){st.sheets=c.sheets;st.cacheAt=c.at;step2();}else{toast('No hay un archivo guardado en este equipo. Sube el Excel.','err');step1();}});return;}
   step1();}
-
-/* ============ Conteo mensual ============ */
+/* ============ Monitoreo mensual ============ */
 const scopeOf=sh=>sh.owner||'';
 function scopeOpts(){const m=new Map();for(const s of sheets())if(s.feedback)m.set(scopeOf(s),s.owner?(s.ownerName||'Editor'):'Compartido');return m;}
 function curScope(){const o=scopeOpts();if(S.cScope===null||!o.has(S.cScope))S.cScope=o.has(S.uid)&&!S.isAdmin?S.uid:(o.has('')?'':[...o.keys()][0]);return S.cScope;}
@@ -1572,7 +1616,7 @@ function renderConteo(){
       mot.map(x=>{const n=e.counts[x.k]||0;return h('td',{class:'c'+Math.min(n,3)},n||'·');}));});
   const tfoot=h('tr',null,h('td',{colspan:3,style:'font-weight:600'},'Total del mes'),h('td',{class:'num'},d.eval_),h('td'),h('td'),h('td'),mot.map(x=>h('td',{class:'num',style:'font-weight:600'},x.n)));
   main.replaceChildren(h('div',{class:'panel'},
-    h('div',{class:'pad'},h('div',{class:'head'},h('div',null,h('h2',null,'Conteo mensual de errores por asesor y motivo'),
+    h('div',{class:'pad'},h('div',{class:'head'},h('div',null,h('h2',null,'Monitoreo mensual de errores por asesor y motivo'),
       h('p',{class:'hint'},'Sale del historial de feedback. Cuenta solo lo que ya está en el historial. La lista de asesores es la de las hojas marcadas para el conteo (Control y Evaluación Progra). Amarillo: 2 veces el mismo motivo en el mes. Rojo: 3 o más.')),
       S.downloads?h('button',{class:'btn',onclick:()=>exportConteo(d,mot)},'Descargar Excel'):null),
       h('div',{class:'bar',style:'margin:12px 0'},scopeOpts().size>1?h('select',{id:'cSc','aria-label':'Hojas',onchange:e=>{S.cScope=e.target.value;S.month='';render();}},[...scopeOpts().entries()].map(([k,l])=>h('option',{value:k,selected:k===S.cScope},k===''?'Hojas compartidas':'Hojas de '+l))):null,sel,sc,h('label',{class:'row'},h('input',{type:'checkbox',id:'cAll',checked:S.showAll,onchange:e=>{S.showAll=e.target.checked;render();}}),'Mostrar también asesores sin errores')),
@@ -1619,7 +1663,7 @@ function exportConteo(d,mot){
   const head=['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado','Calificado por',...mot.map(x=>x.l)];
   const body=d.list.filter(e=>e.total>0).sort((a,b)=>b.mx-a.mx||b.total-a.total).map(e=>[e.name,e.usuario,e.coord,e.total,e.mx,e.mx>=3?'CRÍTICO':e.mx===2?'REINCIDENTE':'1 error',qualTxt(e.rows),...mot.map(x=>e.counts[x.k]||'')]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...body]),'Conteo');
-  saveXlsx(wb,'Conteo mensual '+S.month+'.xlsx');}
+  saveXlsx(wb,'Monitoreo mensual '+S.month+'.xlsx');}
 $('#btnAll').addEventListener('click',()=>exportSheets(sheets()));
 $('#btnBackup').addEventListener('click',()=>openBackup());
 /* ---- Cuenta y usuarios (solo cuando hay inicio de sesión propio) ---- */
