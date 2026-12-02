@@ -120,7 +120,7 @@ html{background:#07122a}
       try { await auth.signInWithEmailAndPassword(toEmail(u.value), p.value); }
       catch (e) { err.textContent = loginErr(e); b.disabled = false; b.textContent = "Ingresar"; }
     };
-    c.append(brand(), el("h1", SERIF + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), el("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador."), f, el("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador."), el("p", "margin:14px 0 0;text-align:center;color:#7f93b8;font-size:12px", "© 2026 Pablo Mendoza · Todos los derechos reservados"));
+    c.append(brand(), el("h1", SERIF + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), el("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador."), f, el("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador."), el("p", "margin:14px 0 0;text-align:center;color:#7f93b8;font-size:12px", "© 2026 Pablo Andres Mendoza Calle · Todos los derechos reservados"));
     box(c); u.focus();
   }
   // Sesión única: si la misma cuenta entra en otro dispositivo, la anterior se cierra.
