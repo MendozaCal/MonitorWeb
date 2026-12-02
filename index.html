@@ -329,7 +329,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=45;
+const PAGE=100;const APP_V=46;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -1383,7 +1383,16 @@ function openColumns(sh){
 const CAP_COLS=[{key:'usuario',label:'USUARIO E',type:'text',role:'user'},{key:'d_doc',label:'DNI',type:'text',derived:'documento'},{key:'d_nombre',label:'ASESOR',type:'text',derived:'nombre'},{key:'d_coord',label:'COORDINADOR',type:'text',derived:'coordinador'},{key:'d_region',label:'REGIÓN / GESTIÓN',type:'text',derived:'region'},{key:'d_estado',label:'ESTADO',type:'text',derived:'estado'},{key:'notas',label:'NOTAS',type:'text'}];
 const capSheets=()=>sheets().filter(x=>x.fm&&x.kind==='sheet');
 const SIN_HOJA='Sin hoja de origen';
-const dotGroups=()=>{const g=new Map();for(const r of S.data.dotacion||[]){if(r.estado==='BAJA')continue;const reg=String(r.region||'').trim();if(!reg)continue;const hj=String(r.hoja||'').trim()||SIN_HOJA;let m=g.get(hj);if(!m){m=new Map();g.set(hj,m);}m.set(nrm(reg),reg);}
+const dotGroups=()=>{
+  const ms=sheetById('dotacion');
+  if(ms&&Array.isArray(ms.regionGroups)&&ms.regionGroups.length){
+    const have=new Map();for(const r of S.data.dotacion||[]){if(r.estado==='BAJA')continue;const reg=String(r.region||'').trim();if(reg)have.set(nrm(reg),reg);}
+    const used=new Set(),out=[];
+    for(const [hj,list] of ms.regionGroups){const l=[];for(const g of list){const n=nrm(g);if(have.has(n)){l.push(have.get(n));used.add(n);}}if(l.length)out.push([hj,l.sort((a,b)=>a.localeCompare(b,'es'))]);}
+    const rest=[...have].filter(([n])=>!used.has(n)).map(([,g])=>g).sort((a,b)=>a.localeCompare(b,'es'));
+    if(rest.length)out.push([SIN_HOJA,rest]);
+    return out;}
+  const g=new Map();for(const r of S.data.dotacion||[]){if(r.estado==='BAJA')continue;const reg=String(r.region||'').trim();if(!reg)continue;const hj=String(r.hoja||'').trim()||SIN_HOJA;let m=g.get(hj);if(!m){m=new Map();g.set(hj,m);}m.set(nrm(reg),reg);}
   return [...g].map(([hj,m])=>[hj,[...m.values()].sort((a,b)=>a.localeCompare(b,'es'))]).sort((a,b)=>(a[0]===SIN_HOJA)-(b[0]===SIN_HOJA)||a[0].localeCompare(b[0],'es'));};
 const dotRegions=()=>{const m=new Map();for(const [,l] of dotGroups())for(const g of l)m.set(nrm(g),g);return [...m.values()].sort((a,b)=>a.localeCompare(b,'es'));};
 function regionPicker(sel){
@@ -1628,8 +1637,11 @@ function openDotSync(mode){
       if(ch.length)ups.push({e,ch});else same++;}
     const missing=old.filter(r=>!hit.has(r._id));
     const nBaja=people.filter(p=>p.estado==='BAJA').length,nPromo=people.filter(p=>p._promo).length,overlap=people.filter(p=>p._baja&&p._act).length,react=ups.filter(u=>u.ch.some(c=>c.k==='estado'&&c.nv==='ACTIVO'&&c.old==='BAJA')).length;
+    const rgM=new Map();for(const sx of st.sheets.filter(x=>x.on&&!x.baja)){if(!(sx.map.region>=0))continue;const set=rgM.get(sx.name)||new Set();for(const r of sx.rows.slice(sx.hr+1)){const v=clean('region',r[sx.map.region]);if(v)set.add(v);}if(set.size)rgM.set(sx.name,set);}
+    const rg=[...rgM].map(([hj,set])=>[hj,[...set].sort((a,b)=>a.localeCompare(b,'es'))]);
+    const msh=sheetById('dotacion');const rgChanged=!!rg.length&&JSON.stringify(rg)!==JSON.stringify((msh&&msh.regionGroups)||[]);
     const confList=people.filter(x=>x.conflicto);
-    return {people,adds,ups,same,missing,rowsRead,merged,conflicts,nBaja,nPromo,overlap,react,confList,hojaUp};};
+    return {people,adds,ups,same,missing,rowsRead,merged,conflicts,nBaja,nPromo,overlap,react,confList,hojaUp,rg,rgChanged};};
   const step3=()=>{
     const p=st.plan;
     m.setBody(h('div',{class:'kpis'},[['Filas leídas',p.rowsRead],['Repetidas (combinadas)',p.merged],['Personas nuevas',p.adds.length],['Con cambios',p.ups.length],['Sin cambios',p.same],['Ya no aparecen',p.missing.length],['En BAJA',p.nBaja],['Reactivados',p.react],['Ascendidos (Administrativo)',p.nPromo],['Conflictos de estado',p.confList.length]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))),
@@ -1637,11 +1649,12 @@ function openDotSync(mode){
       p.conflicts.length?h('div',{class:'banner'},p.conflicts.length+' dato(s) distintos para una misma persona entre hojas del archivo. Se conservó el de la primera hoja marcada.'):null,
       (p.adds.length||p.ups.length)?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Acción','Persona','Detalle'].map(x=>h('th',null,x)))),
         h('tbody',null,[...p.ups.slice(0,50).map(u=>h('tr',null,h('td',null,h('span',{class:'pill info'},'Actualiza')),h('td',null,u.e.nombre||u.e.usuario),h('td',{class:'wrap'},u.ch.map(c=>c.l+': '+(c.old||'(vacío)')+' → '+c.nv).join(' · ')))),
-          ...p.adds.slice(0,50).map(a=>h('tr',null,h('td',null,h('span',{class:'pill ok'},'Nuevo')),h('td',null,a.nombre||a.usuario),h('td',{class:'wrap'},[a.documento,a.usuario,a.coordinador,a.piso,a.region].filter(Boolean).join(' · '))))]))):h('p',{class:'hint'},'La dotación ya está al día.'+(p.hojaUp.length?' Se registrará la hoja de origen de '+p.hojaUp.length+' asesores (sirve para agrupar las regiones al crear capacitaciones).':'')),
+          ...p.adds.slice(0,50).map(a=>h('tr',null,h('td',null,h('span',{class:'pill ok'},'Nuevo')),h('td',null,a.nombre||a.usuario),h('td',{class:'wrap'},[a.documento,a.usuario,a.coordinador,a.piso,a.region].filter(Boolean).join(' · '))))]))):h('p',{class:'hint'},'La dotación ya está al día.'+((p.hojaUp.length||p.rgChanged)?' Se guardará de qué hoja del Excel viene cada región o campaña (sirve para agruparlas al crear capacitaciones).':'')),
       p.missing.length?h('p',{class:'hint'},(st.removeMissing?'Se quitarán ':'Se conservarán ')+p.missing.length+' asesores que no aparecen en '+(fromSrc?'las hojas de dotación.':'el archivo.')):null,
       h('label',{class:'opt'},h('input',{type:'checkbox',checked:st.removeMissing,onchange:e=>{st.removeMissing=e.target.checked;}}),'Quitar de Asesores a quienes ya no aparecen'));
-    m.setActions([{label:'Atrás',onClick:fromSrc?()=>m.close():step2},{label:'Aplicar',primary:true,disabled:!p.adds.length&&!p.ups.length&&!p.hojaUp.length&&!(st.removeMissing&&p.missing.length),onClick:()=>{
+    m.setActions([{label:'Atrás',onClick:fromSrc?()=>m.close():step2},{label:'Aplicar',primary:true,disabled:!p.adds.length&&!p.ups.length&&!p.hojaUp.length&&!p.rgChanged&&!(st.removeMissing&&p.missing.length),onClick:()=>{
       for(const [e,hj] of p.hojaUp)e.hoja=hj;
+      if(p.rgChanged){const ms=sheetById('dotacion');if(ms){ms.regionGroups=p.rg;saveConfig();}}
       const rows=S.data.dotacion||(S.data.dotacion=[]);
       for(const u of p.ups){for(const c of u.ch)u.e[c.k]=c.nv;stamp(u.e);}
       for(const a of p.adds){const r={_id:uid()};for(const [k] of FIELDS)if(a[k])r[k]=a[k];r.estado=a.estado;if(a.hoja)r.hoja=a.hoja;if(a.conflicto)r.conflicto=a.conflicto;if(a.estado==='BAJA'){if(a.fecha_baja)r.fecha_baja=a.fecha_baja;if(a.motivo)r.motivo=a.motivo;}rows.push(stamp(r));}
