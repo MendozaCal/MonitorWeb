@@ -329,7 +329,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=50;
+const PAGE=100;const APP_V=52;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -515,9 +515,9 @@ function subscribe(){
   const err=e=>{const m=(e&&e.code==='invalid_argument')?'Sin permiso de lectura: publica en Firebase las reglas nuevas (archivo firestore.rules) y recarga con Ctrl+F5.':((e&&e.message)||'Error de conexión');setStatus('err',m);if(e&&e.code==='invalid_argument')toast(m,'err');};
   db.doc('config/main').onSnapshot(s=>{
     if(!S.cfgSaving)S.config=s.exists?s.data():null;
-    S.cfgLoaded=true;S.cr++;clearTimeout(timer);S.shellKey='';ensureTab();applyRemote();ensureStd();ensureCollab();ensureEstado();refresh();setStatus('ok');},err);
+    S.cfgLoaded=true;S.cr++;clearTimeout(timer);S.shellKey='';ensureTab();applyRemote();ensureStd();ensureCollab();ensureNotasSem();ensureEstado();refresh();setStatus('ok');},err);
   const onU=(k,d)=>{if(S.cfgSaving)return;if(d&&d.sheets){S.ucfg[k]={sheets:d.sheets,rev:d.rev||0};S.cwritten[k]=JSON.stringify(d.sheets);}else delete S.ucfg[k];};
-  const afterU=()=>{S.cr++;S.shellKey='';ensureTab();applyRemote();ensureEstado();refresh();};
+  const afterU=()=>{S.cr++;S.shellKey='';ensureTab();applyRemote();ensureNotasSem();ensureEstado();refresh();};
   if(S.isAdmin)db.collection('usheets').onSnapshot(snap=>{const seen=new Set();snap.docs.forEach(d=>{seen.add(d.id);onU(d.id,d.data());});for(const k of Object.keys(S.ucfg))if(!seen.has(k)&&!S.cfgSaving)delete S.ucfg[k];afterU();},err);
   else if(S.uid)db.doc('usheets/'+S.uid).onSnapshot(s=>{onU(S.uid,s.exists?s.data():null);afterU();},err);
   for(const cn of ['master','chunks'])db.collection(cn).onSnapshot(snap=>{
@@ -646,7 +646,7 @@ function blocksOf(sh){
     if(c.type==='calc'||c.derived){if(cur&&c.type==='calc')cur=null;continue;}
     const m=BLK_START.exec(strip(c.label).replace(/\s+/g,' '));
     if(m){cur={label:(m[2]||String(blocks.length+1)).toUpperCase(),keys:[c.key]};blocks.push(cur);}
-    else if(cur&&/^(TICKET|ID\s*SOT|FECHA\s*SOT)/i.test(strip(c.label)))cur.keys.push(c.key);
+    else if(cur&&/^(TICKET|ID\s*SOT|FECHA\s*SOT|NOTAS\s*\d)/i.test(strip(c.label)))cur.keys.push(c.key);
     else cur=null;}
   return blocks.length>=2?blocks:null;}
 const AUTO_REV={key:'_rev',label:'REVISIÓN',auto:'rev'};
@@ -1361,13 +1361,25 @@ async function deleteSheet(sh){
   ensureTab();await saveConfig();toast('Hoja eliminada.');}
 /* Hojas estándar (Historial Feedback y Feedback): el administrador siempre las tiene, salvo que las elimine a propósito. */
 /* Bloques de revisión semanal: por semana (1 a 5) SOT SEM / TICKET / ID SOT / FECHA SOT. */
-function sotBlockCols(){const out=[];for(let n=1;n<=5;n++){out.push({key:'sot_s'+n,label:'SOT SEM '+n,type:'text'},{key:'sot_t'+n,label:'TICKET '+n,type:'text'},{key:'sot_i'+n,label:'ID SOT '+n,type:'text'},{key:'sot_f'+n,label:'FECHA SOT '+n,type:'date'});}return out;}
+function sotBlockCols(){const out=[];for(let n=1;n<=5;n++){out.push({key:'sot_s'+n,label:'SOT SEM '+n,type:'text'},{key:'sot_t'+n,label:'TICKET '+n,type:'text'},{key:'sot_i'+n,label:'ID SOT '+n,type:'text'},{key:'sot_f'+n,label:'FECHA SOT '+n,type:'date'},{key:'sot_n'+n,label:'NOTAS '+n,type:'text'});}return out;}
 function addSotBlocks(sh){
   if(blocksOf(sh))return false;const have=new Set(sh.columns.map(c=>c.key));
   const add=sotBlockCols().filter(c=>!have.has(c.key));const i=sh.columns.findIndex(c=>c.key==='obs');
   if(i>=0)sh.columns.splice(i,0,...add);else sh.columns.push(...add);return true;}
 /* Control, Feedback e Historial Feedback son colaborativas: los editores agregan filas y solo modifican las suyas. */
 /* Estado (ACTIVO / BAJA) enlazado desde Asesores en toda hoja enlazada con coordinador/región. */
+/* Una columna NOTAS por cada semana de revisión (SOT/Caso, ticket, ID, fecha, notas). Una sola vez por hoja. */
+function ensureNotasSem(){
+  if(S.mem||!S.cfgLoaded||!S.config)return;let ch=false;
+  for(const sh of sheets()){
+    if(sh.kind==='master'||sh.feedback||sh.batchOf||sh.notasSem)continue;
+    if(!(S.isAdmin||sh.owner===S.uid))continue;
+    const B=blocksOf(sh);if(!B)continue;
+    sh.notasSem=true;ch=true;
+    for(const b of B){const k='sot_n'+String(b.label).toLowerCase();if(sh.columns.some(c=>c.key===k))continue;
+      const last=b.keys[b.keys.length-1];const i=sh.columns.findIndex(c=>c.key===last);
+      if(i>=0)sh.columns.splice(i+1,0,{key:k,label:'NOTAS '+b.label,type:'text'});}}
+  if(ch)saveConfig();}
 function ensureEstado(){
   if(S.mem||!S.cfgLoaded||!S.config)return;let ch=false;
   const master=sheetById('dotacion');
@@ -1762,19 +1774,34 @@ function conteoData(month){
   const months=new Set();for(const r of S.data[fb.id]||[]){const i=info.get(r._id);if(i&&i.mes)months.add(i.mes);}
   const list=[...map.values()];for(const e of list)e.mx=Math.max(0,...Object.values(e.counts));
   return {fb,list,labels,months:[...months].sort().reverse(),eval_};}
+const estOf=e=>e.mx>=3?'CRÍTICO':e.mx===2?'REINCIDENTE':'1 error';
+function conteoFilter(d){
+  const q=nrm(S.cQ||'');
+  return d.list.filter(e=>e.total>0&&(!S.cCoord||e.coord===S.cCoord)
+    &&(!q||[e.name,e.usuario,e.doc,e.coord].some(v=>nrm(v).includes(q)))
+    &&(!S.cEst||estOf(e)===S.cEst)
+    &&(!S.cMot||(e.counts[S.cMot]||0)>0)
+    &&(!S.cQual||e.rows.some(r=>(qualOf(r)||'Sin registro')===S.cQual)));}
+const conteoNF=()=>[S.cQ,S.cCoord,S.cEst,S.cMot,S.cQual].filter(Boolean).length;
 function renderConteo(){
   const main=$('#main');const d0=conteoData(S.month||'');
   if(!d0){main.replaceChildren(h('div',{class:'panel empty'},'Todavía no hay una hoja de feedback.'));return;}
   if(!S.month||!d0.months.includes(S.month))S.month=d0.months[0]||'';
   const d=conteoData(S.month);
   const coords=[...new Set(d.list.map(e=>e.coord).filter(Boolean))].sort();
-  let list=d.list.filter(e=>e.total>0&&(!S.cCoord||e.coord===S.cCoord));
+  let list=conteoFilter(d);
   list.sort((a,b)=>b.mx-a.mx||b.total-a.total||String(a.name).localeCompare(String(b.name),'es'));
   const mot=[...d.labels.entries()].map(([k,l])=>({k,l,n:d.list.reduce((s,e)=>s+(e.counts[k]||0),0)})).sort((a,b)=>b.n-a.n||a.l.localeCompare(b.l));
   const all=d.list.filter(e=>e.total>0);
   const kp=[['Evaluaciones con error',d.eval_],['Asesores con error',all.length],['Reincidentes (2 veces)',all.filter(e=>e.mx===2).length],['Críticos (3 o más)',all.filter(e=>e.mx>=3).length]].concat(isFor()?[]:[['Fuera de la lista',all.filter(e=>!e.inBase).length]]);
   const sel=h('select',{id:'cMes','aria-label':'Mes',onchange:e=>{S.month=e.target.value;render();}},d.months.map(m=>h('option',{value:m,selected:m===S.month},fmtMes(m))));
   const sc=h('select',{id:'cCo','aria-label':'Coordinador',onchange:e=>{S.cCoord=e.target.value;render();}},h('option',{value:''},'Todos los coordinadores'),coords.map(c=>h('option',{value:c,selected:c===S.cCoord},c)));
+  const quals=[...new Set(d.list.flatMap(e=>e.rows.map(r=>qualOf(r)||'Sin registro')))].sort((a,b)=>a.localeCompare(b,'es'));
+  const fq=h('input',{type:'search',id:'cQ',placeholder:'Buscar asesor, usuario o DNI…','aria-label':'Buscar',value:S.cQ||'',style:'min-width:190px',oninput:e=>{S.cQ=e.target.value;const p=e.target.selectionStart;render();const n=$('#cQ');if(n){n.focus();try{n.setSelectionRange(p,p);}catch(x){}}}});
+  const fe=h('select',{id:'cEs','aria-label':'Estado',onchange:e=>{S.cEst=e.target.value;render();}},h('option',{value:''},'Todos los estados'),['CRÍTICO','REINCIDENTE','1 error'].map(v=>h('option',{value:v,selected:v===S.cEst},v)));
+  const fm=h('select',{id:'cMo','aria-label':'Motivo',onchange:e=>{S.cMot=e.target.value;render();}},h('option',{value:''},'Todos los motivos'),[...d.labels.entries()].sort((a,b)=>a[1].localeCompare(b[1],'es')).map(([k,l])=>h('option',{value:k,selected:k===S.cMot},l)));
+  const fc=h('select',{id:'cCa','aria-label':'Calificado por',onchange:e=>{S.cQual=e.target.value;render();}},h('option',{value:''},'Todos los calificadores'),quals.map(v=>h('option',{value:v,selected:v===S.cQual},v)));
+  const fclr=conteoNF()?h('button',{class:'btn sm',onclick:()=>{S.cQ=S.cCoord=S.cEst=S.cMot=S.cQual='';render();}},'✕ Quitar filtros ('+conteoNF()+')'):null;
   const thead=h('thead',null,h('tr',null,['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado','Calificado por'].map(x=>h('th',{class:'nosort'},x)),mot.map(x=>h('th',{class:'nosort',title:x.l},x.l))));
   const rows=list.map(e=>{const est=e.total===0?'':e.mx>=3?['CRÍTICO','bad']:e.mx===2?['REINCIDENTE','warn']:['1 error','ok'];
     return h('tr',{style:'cursor:pointer',onclick:()=>openDetalle(e,d)},
@@ -1785,14 +1812,14 @@ function renderConteo(){
   const OBS=(canObs||obsAll[S.month])?h('div',{class:'field',style:'margin:0 0 10px'},h('label',{for:'obsMes'},'Observación general de '+fmtMes(S.month)),
     h('textarea',{id:'obsMes',rows:3,placeholder:canObs?'Escribe aquí una observación general para este mes…':'',disabled:!canObs,
       onblur:e=>{const v=e.target.value.trim();if(v===String(obsAll[S.month]||''))return;fbS.obsMes=Object.assign({},fbS.obsMes||{});if(v)fbS.obsMes[S.month]=v;else delete fbS.obsMes[S.month];saveConfig();toast('Observación guardada.');}},obsAll[S.month]||'')):null;
-  const tfoot=h('tr',null,h('td',{colspan:3,style:'font-weight:600'},'Total del mes'),h('td',{class:'num'},d.eval_),h('td'),h('td'),h('td'),mot.map(x=>h('td',{class:'num',style:'font-weight:600'},x.n)));
+  const tfoot=h('tr',null,h('td',{colspan:3,style:'font-weight:600'},conteoNF()?'Total filtrado':'Total del mes'),h('td',{class:'num'},conteoNF()?list.reduce((a,e)=>a+e.total,0):d.eval_),h('td'),h('td'),h('td'),mot.map(x=>h('td',{class:'num',style:'font-weight:600'},conteoNF()?list.reduce((a,e)=>a+(e.counts[x.k]||0),0):x.n)));
   main.replaceChildren(h('div',{class:'panel'},
     h('div',{class:'pad'},h('div',{class:'head'},h('div',null,h('h2',null,'Monitoreo mensual de errores por asesor y motivo'),
       h('p',{class:'hint'},'Sale del historial de feedback. Cuenta solo lo que ya está en el historial. La lista de asesores es la de las hojas marcadas para el conteo (Control y Evaluación Progra). Amarillo: 2 veces el mismo motivo en el mes. Rojo: 3 o más.')),
       S.downloads?h('button',{class:'btn',onclick:()=>exportConteo(d,mot)},'Descargar Excel'):null),
-      h('div',{class:'bar',style:'margin:12px 0'},scopeOpts().size>1?h('select',{id:'cSc','aria-label':'Hojas',onchange:e=>{S.cScope=e.target.value;S.month='';render();}},[...scopeOpts().entries()].map(([k,l])=>h('option',{value:k,selected:k===S.cScope},k===''?'Hojas compartidas':'Hojas de '+l))):null,sel,sc),OBS,
+      h('div',{class:'bar',style:'margin:12px 0'},scopeOpts().size>1?h('select',{id:'cSc','aria-label':'Hojas',onchange:e=>{S.cScope=e.target.value;S.month='';render();}},[...scopeOpts().entries()].map(([k,l])=>h('option',{value:k,selected:k===S.cScope},k===''?'Hojas compartidas':'Hojas de '+l))):null,sel,sc,fq,fe,fm,fc,fclr,h('span',{class:'hint'},list.length+' de '+all.length+' asesores')),OBS,
       h('div',{class:'kpis'},kp.map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l))))),
-    list.length?h('div',{class:'tbl'},h('table',null,thead,h('tbody',null,rows,tfoot))):h('div',{class:'empty'},h('h3',null,'Sin errores en este mes'),h('p',null,'No hay registros de feedback para el mes y filtros elegidos.')),
+    list.length?h('div',{class:'tbl'},h('table',null,thead,h('tbody',null,rows,tfoot))):h('div',{class:'empty'},h('h3',null,conteoNF()?'Sin resultados con esos filtros':'Sin errores en este mes'),h('p',null,'No hay registros de feedback para el mes y filtros elegidos.')),
     qualPanel(d)));}
 function qualPanel(d){
   const m=new Map();for(const e of d.list)for(const r of e.rows){const q=qualOf(r)||'Sin registro';const o=m.get(q)||{n:0,as:new Set()};o.n++;o.as.add(e.usuario||e.name);m.set(q,o);}
@@ -1831,8 +1858,9 @@ function exportSheets(list){
     XLSX.utils.book_append_sheet(wb,ws,sheetName(sh.kind==='master'?'Asesores':sh.name,used));}
   saveXlsx(wb,list.length===1?(list[0].kind==='master'?'Asesores':list[0].name)+'.xlsx':'Base de Asesores.xlsx');}
 function exportConteo(d,mot){
+  const lst=conteoFilter(d);
   const head=['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado','Calificado por',...mot.map(x=>x.l)];
-  const body=d.list.filter(e=>e.total>0).sort((a,b)=>b.mx-a.mx||b.total-a.total).map(e=>[e.name,e.usuario,e.coord,e.total,e.mx,e.mx>=3?'CRÍTICO':e.mx===2?'REINCIDENTE':'1 error',qualTxt(e.rows),...mot.map(x=>e.counts[x.k]||'')]);
+  const body=lst.sort((a,b)=>b.mx-a.mx||b.total-a.total).map(e=>[e.name,e.usuario,e.coord,e.total,e.mx,e.mx>=3?'CRÍTICO':e.mx===2?'REINCIDENTE':'1 error',qualTxt(e.rows),...mot.map(x=>e.counts[x.k]||'')]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...body]),'Conteo');
   saveXlsx(wb,'Monitoreo mensual '+S.month+'.xlsx');}
 $('#btnAll').addEventListener('click',()=>exportSheets(sheets()));
