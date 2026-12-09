@@ -12,7 +12,7 @@
 <title>Base de Asesores</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Fraunces:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Fraunces:wght@700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@700;800&display=swap">
 <style>
 /* Layout: barra superior fija, pestañas por hoja, una barra de herramientas y la tabla ocupando el ancho. Verde azulado sobrio, sin adornos. */
 :root{
@@ -308,6 +308,15 @@ th{background:var(--hdr)}
 .crow .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .crow .go{flex:none;color:var(--muted);font-size:20px;align-self:center}
 
+/* v59: modo claro = el mismo paisaje de día; paneles translúcidos */
+:root[data-theme="light"] body{background:transparent!important}
+:root[data-theme="light"] .panel{background:rgba(255,255,255,.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-color:rgba(255,255,255,.75);box-shadow:0 14px 40px rgba(40,90,140,.2)}
+:root[data-theme="light"] .tab{background:rgba(255,255,255,.82);border-color:rgba(255,255,255,.9)}
+:root[data-theme="light"] .top h1{text-shadow:0 1px 10px rgba(255,255,255,.8)}
+:root[data-theme="light"] .brand .sub,:root[data-theme="light"] .copy{color:#2c4a6b;text-shadow:0 1px 6px rgba(255,255,255,.7)}
+/* v58: la escena (cabañas, árboles) queda por encima de la barra de navegación */
+@media (max-width:899px){html:not(.login-on) body:has(#bnav:not(:empty)) #scene{bottom:calc(78px + env(safe-area-inset-bottom))}}
+@media (min-width:900px){html:not(.login-on) body:has(#bnav:not(:empty)) #scene{left:92px}}
 /* v57: botones siempre a la derecha, mismo orden; hojas en la barra lateral (PC) */
 .head{flex-wrap:wrap}
 .head>.forms{flex:1 1 100%;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
@@ -407,7 +416,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=57;
+const PAGE=100;const APP_V=59;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
