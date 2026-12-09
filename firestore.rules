@@ -9,6 +9,7 @@ service cloud.firestore {
     function role()       { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol; }
     function isAdmin()    { return isSuper() || (hasProfile() && role() == 'admin'); }
     function isEditor()   { return isAdmin() || (hasProfile() && role() == 'editor'); }
+    function isFormador() { return hasProfile() && role() == 'lector'; }
     function isViewer()   { return isEditor() || (hasProfile() && role() == 'lector'); }
 
     // Perfiles de usuario: cada uno lee el suyo; el administrador lee y gestiona todos.
@@ -16,21 +17,29 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == u || isAdmin());
       allow write: if isAdmin();
     }
+    // Correo interno de acceso por usuario (solo se puede leer un usuario conocido; no se puede listar).
+    match /logins/{u} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
     // Hojas compartidas y lista de asesores: solo el administrador escribe; todos los usuarios con acceso leen.
     match /config/{doc} { allow read: if isViewer(); allow write: if isAdmin(); }
     match /master/{doc} { allow read: if isViewer(); allow write: if isAdmin(); }
+    // Sesión única por cuenta: cada usuario solo lee y escribe su propio marcador de sesión.
+    match /sessions/{u} { allow read, write: if signedIn() && request.auth.uid == u; }
     // Estructura de las hojas de cada editor: el editor las lee y escribe; el administrador ve y edita todas.
     match /usheets/{u} {
       allow read: if isAdmin() || (isViewer() && request.auth.uid == u);
-      allow write: if isAdmin() || (isEditor() && request.auth.uid == u);
+      allow write: if isAdmin() || ((isEditor() || isFormador()) && request.auth.uid == u);
     }
     // Datos de las hojas. owner = 'shared' (administrador) o el id del dueño. pub = true si todos pueden leerlo
     // (hojas compartidas y colaborativas); pub = false para las hojas privadas de un editor.
     match /chunks/{doc} {
       allow read: if isAdmin() || (isViewer() && (resource.data.pub == true || resource.data.owner == 'shared' || resource.data.owner == request.auth.uid));
-      allow create: if isAdmin() || (isEditor() && request.resource.data.owner == request.auth.uid);
-      allow update: if isAdmin() || (isEditor() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid);
-      allow delete: if isAdmin() || (isEditor() && resource.data.owner == request.auth.uid);
+      allow create: if isAdmin() || (isEditor() && request.resource.data.owner == request.auth.uid) || (isFormador() && request.resource.data.owner == request.auth.uid && request.resource.data.sheet.matches('cap_.*'));
+      allow update: if isAdmin() || (isEditor() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid) || (isFormador() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid && resource.data.sheet.matches('cap_.*') && request.resource.data.sheet.matches('cap_.*'));
+      allow delete: if isAdmin() || (isEditor() && resource.data.owner == request.auth.uid) || (isFormador() && resource.data.owner == request.auth.uid && resource.data.sheet.matches('cap_.*'));
     }
   }
 }
