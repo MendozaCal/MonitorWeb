@@ -2,7 +2,7 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
-  window.SHIM_VERSION = 9;
+  window.SHIM_VERSION = 10;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
@@ -30,11 +30,24 @@ html{background:#07122a}
 :root[data-theme="light"] #scene{display:none}
 #scene .moon{position:absolute;top:60px;right:7%;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle at 38% 36%,#fffbe6,#efe3b4 70%,#d9cb98);box-shadow:0 0 60px 22px rgba(255,244,200,.22)}
 #scene .moon::before,#scene .moon::after{content:"";position:absolute;border-radius:50%;background:rgba(150,135,90,.28)}
-#scene .moon::before{width:22px;height:22px;left:24px;top:26px}#scene .moon::after{width:30px;height:30px;right:18px;bottom:24px}
+#scene .moon::before{width:20%;height:20%;left:21%;top:23%}#scene .moon::after{width:27%;height:27%;right:16%;bottom:21%}
+#scene .moon{aspect-ratio:1/1;flex:none}
 #scene .stars{position:absolute;inset:0;background-image:radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent),radial-gradient(1px 1px at 90px 80px,#fff,transparent),radial-gradient(1.5px 1.5px at 160px 20px,#cfe3ff,transparent),radial-gradient(1px 1px at 230px 120px,#fff,transparent);background-size:260px 160px;opacity:.7}
 #scene svg{position:absolute;left:0;width:100%;display:block}
-#scene .forest1{bottom:70px;height:190px;opacity:.9}#scene .forest2{bottom:40px;height:150px}
 #scene .hill{bottom:0;height:120px}
+#scene .fl{position:absolute;left:-6%;width:112%;pointer-events:none;will-change:transform}
+#scene .fl i{position:absolute;bottom:0;display:block;transform-origin:50% 100%;animation:sway var(--d,6s) ease-in-out infinite;animation-delay:var(--l,0s);clip-path:polygon(50% 0,82% 38%,68% 38%,92% 68%,76% 68%,100% 100%,0 100%,24% 68%,8% 68%,32% 38%,18% 38%)}
+#scene .f1{bottom:92px;height:120px}#scene .f1 i{background:#17345c}
+#scene .f2{bottom:62px;height:165px}#scene .f2 i{background:#102a4c}
+#scene .f3{bottom:34px;height:215px}#scene .f3 i{background:#0a1b37}
+@keyframes sway{0%,100%{transform:rotate(calc(var(--a,1.5deg)*-1)) skewX(calc(var(--a,1.5deg)*-.6))}50%{transform:rotate(var(--a,1.5deg)) skewX(calc(var(--a,1.5deg)*.6))}}
+#scene .cabins{position:absolute;left:0;width:100%;bottom:26px;height:110px;pointer-events:none}
+#scene .cabin{position:absolute;bottom:0;overflow:visible}
+#scene .cabin .win{fill:#ffd66b;transition:fill 1.4s ease,filter 1.4s ease;filter:drop-shadow(0 0 5px #ffc94d);animation:flick 3.2s ease-in-out infinite;animation-delay:var(--fd,0s)}
+#scene .cabin .win.off{fill:#16203a;filter:none;animation:none}
+@keyframes flick{0%,100%{opacity:1}45%{opacity:.82}60%{opacity:.95}}
+#scene .cabin .smoke{fill:#cfd9ee;opacity:0;transform-box:fill-box;transform-origin:center;animation:smoke 5.5s ease-out infinite;animation-delay:var(--sd,0s)}
+@keyframes smoke{0%{transform:translate(0,0) scale(.5);opacity:0}15%{opacity:.8}100%{transform:translate(var(--wx,16px),-56px) scale(2.6);opacity:0}}
 #scene .tree{position:absolute;left:28px;bottom:6px;width:150px}
 #scene .sleigh{position:absolute;top:14%;left:0;width:260px;animation:sleigh 70s linear infinite;opacity:.9}
 @keyframes sleigh{from{transform:translate(-300px,0)}50%{transform:translate(55vw,-26px)}to{transform:translate(110vw,6px)}}
@@ -42,8 +55,8 @@ html{background:#07122a}
 :root[data-theme="light"] #lights{display:none}
 #lights i{position:absolute;top:0;width:9px;height:13px;border-radius:50% 50% 55% 55%;animation:tw 2.4s ease-in-out infinite}
 @keyframes tw{0%,100%{opacity:1;filter:brightness(1.25)}50%{opacity:.45;filter:brightness(.8)}}
-@media (max-width:760px){#scene .tree{width:90px;left:8px}#scene .moon{width:72px;height:72px;top:48px}#scene .sleigh{width:170px}}
-@media (prefers-reduced-motion:reduce){#scene .sleigh,#lights i{animation:none}}
+@media (max-width:760px){#scene .tree{width:90px;left:8px}#scene .moon{width:72px;height:72px;top:48px}#scene .sleigh{width:170px}#scene .f1{height:90px}#scene .f2{height:120px}#scene .f3{height:150px}}
+@media (prefers-reduced-motion:reduce){#scene .sleigh,#lights i,#scene .fl i,#scene .cabin .smoke,#scene .cabin .win{animation:none}}
 #snow0{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1}
 #snow0 i{position:absolute;top:-24px;color:#fff;animation:snowfall0 linear infinite;opacity:.85;font-style:normal}
 @keyframes snowfall0{to{transform:translate3d(var(--dx,20px),105vh,0) rotate(360deg)}}
@@ -56,9 +69,8 @@ html{background:#07122a}
 <svg class="sleigh" viewBox="0 0 260 70" fill="#0a1930"><g><path d="M150 44h70c8 0 14-6 16-16l-14 4c-4 8-10 8-18 8h-54z"/><path d="M146 52c20 4 60 4 84-2" stroke="#0a1930" stroke-width="3" fill="none"/><circle cx="200" cy="26" r="9"/><path d="M190 26l-4-12 22 6z"/>
 <path d="M60 40l24-3 12-10 8 2-8 12 8 14-6 2-10-10-20 2-6 12-6-2 4-14z"/><path d="M100 24l6-14m-6 14l-8-10" stroke="#0a1930" stroke-width="2.5" fill="none"/>
 <path d="M12 44l24-3 12-10 8 2-8 12 8 14-6 2-10-10-20 2-6 12-6-2 4-14z"/><path d="M52 28l6-14m-6 14l-8-10" stroke="#0a1930" stroke-width="2.5" fill="none"/><path d="M104 40c14 0 30 2 46 4" stroke="#0a1930" stroke-width="1.5" fill="none"/></g></svg>
-<svg class="forest1" viewBox="0 0 1200 190" preserveAspectRatio="none"><defs>${pines("p1", 80, 190, "#12294d", 0)}</defs><rect width="1200" height="190" fill="url(#p1)"/></svg>
-<svg class="forest2" viewBox="0 0 1200 150" preserveAspectRatio="none"><defs>${pines("p2", 64, 150, "#0b1f3d", 26)}</defs><rect width="1200" height="150" fill="url(#p2)"/></svg>
-<svg class="hill" viewBox="0 0 1600 120" preserveAspectRatio="none"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6f0ff"/><stop offset="1" stop-color="#a9c3ea"/></linearGradient></defs><path d="M0 70C220 20 520 100 820 58S1400 14 1600 60V120H0Z" fill="url(#hg)"/></svg>
+<div class="fl f1"></div><div class="fl f2"></div><div class="fl f3"></div>
+<svg class="hill" viewBox="0 0 1600 120" preserveAspectRatio="none"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6f0ff"/><stop offset="1" stop-color="#a9c3ea"/></linearGradient></defs><path d="M0 70C220 20 520 100 820 58S1400 14 1600 60V120H0Z" fill="url(#hg)"/></svg><div class="cabins"></div>
 <svg class="tree" viewBox="0 0 150 200"><rect x="64" y="160" width="22" height="34" fill="#6b3d1f"/><polygon points="75,14 126,78 100,78 134,122 106,122 142,170 8,170 44,122 16,122 50,78 24,78" fill="#1f7a43"/><polygon points="75,14 126,78 24,78" fill="#26914f" opacity=".5"/><path d="M26 92c30 12 70 12 98 0M18 136c36 14 80 14 114 0" stroke="#ffd66b" stroke-width="2.5" fill="none"/><polygon points="75,0 79,10 90,10 81,17 85,28 75,21 65,28 69,17 60,10 71,10" fill="#ffd66b"/><circle cx="60" cy="60" r="4" fill="#ff5a5f"/><circle cx="90" cy="108" r="4" fill="#5ab0ff"/><circle cx="52" cy="140" r="4.5" fill="#ffd66b"/><circle cx="104" cy="152" r="4.5" fill="#ff5a5f"/><circle cx="78" cy="88" r="3.5" fill="#fff"/><rect x="6" y="180" width="30" height="20" fill="#d94b4b"/><rect x="19" y="180" width="4" height="20" fill="#ffe28a"/><rect x="112" y="184" width="28" height="16" fill="#4b7bd9"/><rect x="124" y="184" width="4" height="16" fill="#ffe28a"/></svg>`;
     const lt = document.createElement("div"); lt.id = "lights"; lt.setAttribute("aria-hidden", "true");
     const sn = document.createElement("div"); sn.id = "snow0"; sn.setAttribute("aria-hidden", "true");
@@ -70,7 +82,53 @@ html{background:#07122a}
       const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("stroke", "#0d2b2b"); p.setAttribute("stroke-width", "2"); p.setAttribute("fill", "none"); svg.append(p); lt.append(svg);
       let k = 0; for (let x = 18; x < W; x += 34) { const t = (x % seg) / seg, y = 2 + 22 * 2 * t * (1 - t) - 2; const b = document.createElement("i"); b.style.cssText = `left:${x}px;top:${y + 3}px;background:${cols[k % cols.length]};box-shadow:0 0 10px 2px ${cols[k % cols.length]};animation-delay:-${(k * 0.37) % 2.4}s`; lt.append(b); k++; }
     };
-    const mount = () => { document.body.prepend(sn); document.body.prepend(lt); document.body.prepend(sc); wire(); let tm; window.addEventListener("resize", () => { clearTimeout(tm); tm = setTimeout(wire, 200); }); };
+    /* Bosque con viento (árboles sueltos que se mecen en ola), cabañas con luces que se apagan y chimeneas que humean. */
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const treeLayer = (box, W, minW, maxW, minH, maxH, amp, dur) => {
+      box.replaceChildren(); const n = Math.ceil(W * 1.12 / ((minW + maxW) / 2 * 0.62));
+      for (let k = 0; k < n; k++) {
+        const w = rnd(minW, maxW), t = document.createElement("i"); const x = (k / n) * W * 1.12 + rnd(-8, 8);
+        t.style.cssText = `left:${x}px;width:${w}px;height:${rnd(minH, maxH)}px;--a:${(amp * rnd(.7, 1.2)).toFixed(2)}deg;--d:${(dur * rnd(.85, 1.2)).toFixed(2)}s;--l:-${((x / (W * 1.12)) * dur * 2 + rnd(0, .6)).toFixed(2)}s`;
+        box.append(t);
+      }
+    };
+    const cabinSvg = (wd, k) => {
+      const lit = [`<rect class="win" x="22" y="48" width="16" height="14" rx="1.5" style="--fd:-${(k * 0.9).toFixed(1)}s"/>`, `<rect class="win" x="62" y="48" width="16" height="14" rx="1.5" style="--fd:-${(k * 1.3 + .7).toFixed(1)}s"/>`].join("");
+      return `<svg class="cabin" width="${wd}" height="${wd * 0.8}" viewBox="0 0 100 80" style="left:0;width:${wd}px;height:${wd * 0.8}px"><rect x="70" y="8" width="10" height="24" fill="#2b1d17"/><rect x="68" y="6" width="14" height="4" fill="#3a2820"/>
+<circle class="smoke" cx="75" cy="4" r="4" style="--sd:0s;--wx:14px"/><circle class="smoke" cx="75" cy="4" r="4" style="--sd:-1.8s;--wx:20px"/><circle class="smoke" cx="75" cy="4" r="4" style="--sd:-3.6s;--wx:11px"/>
+<rect x="14" y="38" width="72" height="38" fill="#4a2f22"/><polygon points="4,40 50,8 96,40" fill="#2e2236"/><polygon points="4,40 50,8 96,40 89,40 50,15 11,40" fill="#eef4ff"/>
+<rect x="44" y="52" width="14" height="24" fill="#2a1a14"/>${lit}<rect x="14" y="74" width="72" height="3" fill="#dfe9fb"/></svg>`;
+    };
+    const wins = []; let sleepT = [];
+    const nightCycle = () => {
+      sleepT.forEach(clearTimeout); sleepT = [];
+      const later = (fn, ms) => sleepT.push(setTimeout(fn, ms));
+      const off = () => { const on = wins.filter(w => !w.classList.contains("off")); if (on.length) { on[Math.floor(Math.random() * on.length)].classList.add("off"); later(off, rnd(3500, 9000)); } else later(wake, 15000); };
+      const wake = () => { wins.forEach((w, i) => later(() => w.classList.remove("off"), i * 800 + rnd(0, 1500))); later(off, 30000); };
+      later(off, 7000);
+    };
+    const build = () => {
+      const W = window.innerWidth, mob = W < 760;
+      treeLayer(sc.querySelector(".f1"), W, mob ? 22 : 34, mob ? 36 : 54, mob ? 52 : 70, mob ? 90 : 120, 1.2, 7);
+      treeLayer(sc.querySelector(".f2"), W, mob ? 30 : 46, mob ? 50 : 72, mob ? 78 : 110, mob ? 120 : 165, 1.9, 5.6);
+      treeLayer(sc.querySelector(".f3"), W, mob ? 42 : 64, mob ? 70 : 100, mob ? 100 : 150, mob ? 150 : 215, 2.8, 4.6);
+      const cb = sc.querySelector(".cabins"); cb.replaceChildren(); wins.length = 0;
+      const n = W < 520 ? 2 : W < 900 ? 3 : 5, wd = mob ? 74 : 104;
+      for (let k = 0; k < n; k++) {
+        const x0 = mob ? 110 : 190, span = Math.max(60, W - x0 - wd - 12), slot = span / Math.max(1, n - 1), x = n === 1 ? x0 : x0 + k * slot + rnd(-10, 10);
+        const tmp = document.createElement("div"); tmp.innerHTML = cabinSvg(wd, k); const c = tmp.firstChild; c.style.left = x + "px"; c.style.bottom = rnd(-6, 8) + "px"; cb.append(c);
+        c.querySelectorAll(".win").forEach(w => wins.push(w));
+      }
+      nightCycle();
+    };
+    let ticking = false;
+    const par = () => { ticking = false; const y = Math.min(window.scrollY || 0, 900), W = window.innerWidth, cap = W * 0.05;
+      const sh = k => Math.max(-cap, Math.min(cap, -y * k)) + "px";
+      const f1 = sc.querySelector(".f1"), f2 = sc.querySelector(".f2"), f3 = sc.querySelector(".f3"), cb = sc.querySelector(".cabins");
+      if (f1) f1.style.transform = `translate3d(${sh(.012)},0,0)`; if (cb) cb.style.transform = `translate3d(${sh(.016)},0,0)`; if (f2) f2.style.transform = `translate3d(${sh(.024)},0,0)`; if (f3) f3.style.transform = `translate3d(${sh(.04)},0,0)`; };
+    const mount = () => { document.body.prepend(sn); document.body.prepend(lt); document.body.prepend(sc); wire(); build(); par();
+      let tm, lw = window.innerWidth; window.addEventListener("resize", () => { clearTimeout(tm); tm = setTimeout(() => { wire(); if (Math.abs(window.innerWidth - lw) > 40) { lw = window.innerWidth; build(); } }, 250); });
+      window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(par); } }, { passive: true }); };
     if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
     try { if (!localStorage.getItem("ba_theme")) document.documentElement.setAttribute("data-theme", "dark"); } catch (e) { }
   })();
