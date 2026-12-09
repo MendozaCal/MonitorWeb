@@ -2,7 +2,7 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
-  window.SHIM_VERSION = 10;
+  window.SHIM_VERSION = 11;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
@@ -27,7 +27,6 @@ html{background:#07122a}
  radial-gradient(900px 420px at 18% 8%,rgba(40,170,120,.38),transparent 65%),
  radial-gradient(1000px 520px at 85% 0%,rgba(60,110,200,.45),transparent 65%),
  linear-gradient(180deg,#0b2a3a 0%,#0b1d3a 38%,#08142a 100%)}
-:root[data-theme="light"] #scene{display:none}
 #scene .moon{position:absolute;top:60px;right:7%;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle at 38% 36%,#fffbe6,#efe3b4 70%,#d9cb98);box-shadow:0 0 60px 22px rgba(255,244,200,.22)}
 #scene .moon::before,#scene .moon::after{content:"";position:absolute;border-radius:50%;background:rgba(150,135,90,.28)}
 #scene .moon::before{width:20%;height:20%;left:21%;top:23%}#scene .moon::after{width:27%;height:27%;right:16%;bottom:21%}
@@ -52,11 +51,45 @@ html{background:#07122a}
 #scene .sleigh{position:absolute;top:14%;left:0;width:260px;animation:sleigh 70s linear infinite;opacity:.9}
 @keyframes sleigh{from{transform:translate(-300px,0)}50%{transform:translate(55vw,-26px)}to{transform:translate(110vw,6px)}}
 #lights{position:fixed;top:0;left:0;width:100%;height:34px;z-index:-1;pointer-events:none}
-:root[data-theme="light"] #lights{display:none}
 #lights i{position:absolute;top:0;width:9px;height:13px;border-radius:50% 50% 55% 55%;animation:tw 2.4s ease-in-out infinite}
 @keyframes tw{0%,100%{opacity:1;filter:brightness(1.25)}50%{opacity:.45;filter:brightness(.8)}}
 @media (max-width:760px){#scene .tree{width:90px;left:8px}#scene .moon{width:72px;height:72px;top:48px}#scene .sleigh{width:170px}#scene .f1{height:90px}#scene .f2{height:120px}#scene .f3{height:150px}}
-@media (prefers-reduced-motion:reduce){#scene .sleigh,#lights i,#scene .fl i,#scene .cabin .smoke,#scene .cabin .win{animation:none}}
+@media (prefers-reduced-motion:reduce){#scene .sun,#scene .cloud,#scene .balloon,#scene .balloon .bob,#scene::before,#scene .sleigh,#lights i,#scene .fl i,#scene .cabin .smoke,#scene .cabin .win{animation:none}}
+/* ===== Modo claro: el mismo paisaje, de día ===== */
+#scene .sun,#scene .cloud,#scene .balloon{display:none}
+html[data-theme="light"]{background:#bfe3f8}
+:root[data-theme="light"] #scene{background:linear-gradient(180deg,#6db6ea 0%,#a6d7f5 36%,#dff1fc 76%,#f5fbff 100%)}
+:root[data-theme="light"] #scene::before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(255,150,90,.62),rgba(255,205,150,.3) 45%,transparent 80%);opacity:0;animation:dayTint 180s ease-in-out infinite}
+@keyframes dayTint{0%{opacity:.8}16%{opacity:0}74%{opacity:0}100%{opacity:.85}}
+:root[data-theme="light"] #scene .moon,:root[data-theme="light"] #scene .stars,:root[data-theme="light"] #scene .sleigh{display:none}
+:root[data-theme="light"] #scene .sun,:root[data-theme="light"] #scene .cloud,:root[data-theme="light"] #scene .balloon{display:block}
+#scene .sun{position:absolute;width:92px;height:92px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#fffbe0 0 36%,#ffe680 64%,#ffc83d);box-shadow:0 0 46px 18px rgba(255,228,120,.6),0 0 130px 60px rgba(255,240,170,.35);animation:sunArc 180s linear infinite;opacity:0;left:8%;top:28%}
+@keyframes sunArc{0%{left:6%;top:30%;opacity:0}5%{opacity:1}25%{left:27%;top:12%}50%{left:48%;top:5%}75%{left:68%;top:12%}95%{opacity:1}100%{left:88%;top:30%;opacity:0}}
+#scene .cloud{left:0;opacity:.92;animation:cloudmove linear infinite}
+#scene .cl1{top:11%;animation-duration:120s;animation-delay:-40s}#scene .cl2{top:23%;opacity:.8;animation-duration:170s;animation-delay:-110s}#scene .cl3{top:4%;opacity:.7;animation-duration:210s;animation-delay:-170s}
+@keyframes cloudmove{from{transform:translateX(-220px)}to{transform:translateX(calc(100vw + 40px))}}
+#scene .balloon{left:0;top:30%;animation:balloonfly 130s linear infinite}
+#scene .balloon .bob{animation:bob 6s ease-in-out infinite}
+@keyframes balloonfly{from{transform:translate(-120px,30px)}50%{transform:translate(50vw,-20px)}to{transform:translate(calc(100vw + 60px),20px)}}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-9px) rotate(1.5deg)}}
+:root[data-theme="light"] #scene .f1 i{background:#79b592}
+:root[data-theme="light"] #scene .f2 i{background:#52987a}
+:root[data-theme="light"] #scene .f3 i{background:#357a5f}
+:root[data-theme="light"] #hg stop:first-child{stop-color:#ffffff}
+:root[data-theme="light"] #hg stop:last-child{stop-color:#cfe2f5}
+:root[data-theme="light"] #scene .cabin .win{fill:#9ec6e6;filter:none;animation:none}
+:root[data-theme="light"] #scene .cabin .smoke{fill:#ffffff}
+:root[data-theme="light"] #snow0 i{color:#fff;text-shadow:0 0 3px rgba(60,110,170,.85)}
+:root[data-theme="light"] #lights i{box-shadow:0 1px 3px rgba(0,0,0,.28)!important}
+@media (max-width:760px){#scene .sun{width:62px;height:62px}#scene .balloon{transform-origin:0 0}}
+/* ===== Inicio de sesión: solo la tarjeta sobre el paisaje ===== */
+html.login-on body>*:not(#login-box):not(#scene):not(#lights):not(#snow0){display:none!important}
+:root[data-theme="light"] #login-box{color:#2a1a1a!important}
+:root[data-theme="light"] .lg-card{background:rgba(255,255,255,.9)!important;border-color:rgba(40,90,150,.18)!important;box-shadow:0 24px 60px rgba(40,90,140,.25)!important}
+:root[data-theme="light"] .lg-in{background:#fff!important;color:#241f3a!important;border-color:#b9cde4!important}
+:root[data-theme="light"] .lg-m{color:#5a6f88!important}
+:root[data-theme="light"] .lg-br{border-bottom-color:rgba(40,90,150,.15)!important}
+:root[data-theme="light"] .lg-err{color:#c62828!important}
 #snow0{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1}
 #snow0 i{position:absolute;top:-24px;color:#fff;animation:snowfall0 linear infinite;opacity:.85;font-style:normal}
 @keyframes snowfall0{to{transform:translate3d(var(--dx,20px),105vh,0) rotate(360deg)}}
@@ -65,7 +98,8 @@ html{background:#07122a}
     const NS = "http://www.w3.org/2000/svg";
     const pines = (id, w, h, col, off) => `<pattern id="${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse" x="${off}"><polygon points="${w/2},0 ${w*0.9},${h*0.55} ${w*0.68},${h*0.55} ${w},${h} 0,${h} ${w*0.32},${h*0.55} ${w*0.1},${h*0.55}" fill="${col}"/></pattern>`;
     const sc = document.createElement("div"); sc.id = "scene"; sc.setAttribute("aria-hidden", "true");
-    sc.innerHTML = `<div class="stars"></div><div class="moon"></div>
+    sc.innerHTML = `<div class="stars"></div><div class="moon"></div><div class="sun"></div><svg class="cloud cl1" viewBox="0 0 120 50" style="width:150px"><g fill="#fff"><ellipse cx="35" cy="34" rx="30" ry="14"/><ellipse cx="62" cy="25" rx="26" ry="18"/><ellipse cx="90" cy="35" rx="26" ry="12"/></g></svg><svg class="cloud cl2" viewBox="0 0 120 50" style="width:110px"><g fill="#fff"><ellipse cx="30" cy="35" rx="26" ry="12"/><ellipse cx="58" cy="26" rx="24" ry="17"/><ellipse cx="86" cy="36" rx="24" ry="11"/></g></svg><svg class="cloud cl3" viewBox="0 0 120 50" style="width:90px"><g fill="#fff"><ellipse cx="34" cy="35" rx="28" ry="12"/><ellipse cx="66" cy="27" rx="24" ry="16"/></g></svg><svg class="balloon" viewBox="0 0 80 112" style="width:76px;height:106px"><g class="bob"><defs><clipPath id="bclip"><path d="M40 6C17 6 5 23 5 41c0 17 13 31 25 40h20c12-9 25-23 25-40C75 23 63 6 40 6z"/></clipPath></defs><g clip-path="url(#bclip)"><rect x="0" y="0" width="80" height="90" fill="#e63946"/><rect x="22" y="0" width="12" height="90" fill="#fff"/><rect x="34" y="0" width="12" height="90" fill="#1f8a4c"/><rect x="46" y="0" width="12" height="90" fill="#fff"/><ellipse cx="28" cy="34" rx="8" ry="18" fill="#fff" opacity=".22"/></g><circle cx="40" cy="6" r="5" fill="#fff"/><path d="M31 81l4 14M49 81l-4 14" stroke="#6b4a2f" stroke-width="1.6" fill="none"/><rect x="32" y="95" width="16" height="11" rx="2" fill="#8a5a33"/><rect x="32" y="95" width="16" height="3" fill="#a8723f"/><rect x="38" y="90" width="8" height="6" fill="#e63946"/><rect x="41" y="90" width="2" height="6" fill="#ffd66b"/></g></svg>
+
 <svg class="sleigh" viewBox="0 0 260 70" fill="#0a1930"><g><path d="M150 44h70c8 0 14-6 16-16l-14 4c-4 8-10 8-18 8h-54z"/><path d="M146 52c20 4 60 4 84-2" stroke="#0a1930" stroke-width="3" fill="none"/><circle cx="200" cy="26" r="9"/><path d="M190 26l-4-12 22 6z"/>
 <path d="M60 40l24-3 12-10 8 2-8 12 8 14-6 2-10-10-20 2-6 12-6-2 4-14z"/><path d="M100 24l6-14m-6 14l-8-10" stroke="#0a1930" stroke-width="2.5" fill="none"/>
 <path d="M12 44l24-3 12-10 8 2-8 12 8 14-6 2-10-10-20 2-6 12-6-2 4-14z"/><path d="M52 28l6-14m-6 14l-8-10" stroke="#0a1930" stroke-width="2.5" fill="none"/><path d="M104 40c14 0 30 2 46 4" stroke="#0a1930" stroke-width="1.5" fill="none"/></g></svg>
@@ -130,7 +164,7 @@ html{background:#07122a}
       let tm, lw = window.innerWidth; window.addEventListener("resize", () => { clearTimeout(tm); tm = setTimeout(() => { wire(); if (Math.abs(window.innerWidth - lw) > 40) { lw = window.innerWidth; build(); } }, 250); });
       window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(par); } }, { passive: true }); };
     if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
-    try { if (!localStorage.getItem("ba_theme")) document.documentElement.setAttribute("data-theme", "dark"); } catch (e) { }
+    try { document.documentElement.setAttribute("data-theme", localStorage.getItem("ba_theme") || "dark"); } catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
   })();
   const ready = new Promise(r => { if (document.readyState !== "loading") r(); else document.addEventListener("DOMContentLoaded", r); });
   function box(content) {
@@ -140,15 +174,18 @@ html{background:#07122a}
       b.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:transparent;color:#eaf1ff;font-family:Nunito,system-ui,sans-serif;z-index:1000;padding:16px;overflow:auto";
       document.body.appendChild(b);
     }
+    document.documentElement.classList.add("login-on");
     b.replaceChildren(content); return b;
   }
   const el = (t, css, txt) => { const e = document.createElement(t); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
-  const card = () => el("div", "background:rgba(8,20,40,.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.09);border-radius:20px;padding:30px;width:100%;max-width:420px;box-sizing:border-box;box-shadow:0 24px 60px rgba(0,0,0,.45)");
+  const card = () => { const d = el("div", "background:rgba(8,20,40,.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.09);border-radius:20px;padding:30px;width:100%;max-width:420px;box-sizing:border-box;box-shadow:0 24px 60px rgba(0,0,0,.45)"); d.className = "lg-card"; return d; };
   const SERIF = "font-family:Fraunces,Georgia,serif;";
+  const OPEN = "font-family:'Open Sans',system-ui,sans-serif;";
+  const mk = (t, css, txt, cls) => { const e = el(t, css, txt); if (cls) e.className = cls; return e; };
   const INPUT = "display:block;width:100%;box-sizing:border-box;padding:12px 14px;margin:0 0 14px;border:1px solid #27406a;border-radius:12px;font-size:15px;background:#0a1a33;color:#eaf1ff;font-family:inherit";
   const BTN = "background:#dc3545;color:#fff;border:0;border-radius:12px;padding:13px 18px;font-size:15px;font-weight:700;cursor:pointer;width:100%;font-family:inherit";
-  const brand = () => { const w = el("div", "display:flex;gap:12px;align-items:center;padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid rgba(255,255,255,.1)"); const ic = el("div", "width:46px;height:46px;border-radius:12px;background:#dc3545;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none", "❄"); const t = el("div"); t.append(el("div", SERIF + "font-weight:800;font-size:20px;line-height:1.15", APP_NAME), el("div", "font-size:13px;color:#9fb2d3", APP_SUB)); w.append(ic, t); return w; };
-  const hideLogin = () => { const b = document.getElementById("login-box"); if (b) b.remove(); };
+  const brand = () => { const w = mk("div", "display:flex;gap:12px;align-items:center;padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid rgba(255,255,255,.1)", null, "lg-br"); const ic = el("div", "width:46px;height:46px;border-radius:12px;background:#dc3545;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none", "❄"); const t = el("div"); t.append(el("div", OPEN + "font-weight:800;font-size:20px;line-height:1.15", APP_NAME), mk("div", "font-size:13px;color:#9fb2d3", APP_SUB, "lg-m")); w.append(ic, t); return w; };
+  const hideLogin = () => { document.documentElement.classList.remove("login-on"); const b = document.getElementById("login-box"); if (b) b.remove(); };
 
   async function info(text) { await ready; const c = card(); c.append(brand(), el("p", "margin:0;color:#9fb2d3", text)); box(c); }
 
@@ -171,7 +208,7 @@ html{background:#07122a}
     await ready;
     const c = card();
     const lab = t => el("label", "display:block;font-weight:700;font-size:14px;margin:0 0 6px", t);
-    const u = el("input", INPUT), p = el("input", INPUT), err = el("p", "color:#ff8a8a;min-height:18px;margin:0 0 8px;font-size:14px", NOTICE);
+    const u = mk("input", INPUT, null, "lg-in"), p = mk("input", INPUT, null, "lg-in"), err = mk("p", "color:#ff8a8a;min-height:18px;margin:0 0 8px;font-size:14px", NOTICE, "lg-err");
     u.placeholder = "Tu usuario"; u.autocomplete = "username"; u.setAttribute("aria-label", "Usuario"); u.autocapitalize = "none";
     p.placeholder = "Tu contraseña"; p.type = "password"; p.autocomplete = "current-password"; p.setAttribute("aria-label", "Contraseña");
     const show = el("label", "display:flex;gap:8px;align-items:center;font-size:14px;margin:-4px 0 14px;cursor:pointer"); const cb = el("input"); cb.type = "checkbox"; cb.onchange = () => { p.type = cb.checked ? "text" : "password"; }; show.append(cb, document.createTextNode("Mostrar contraseña"));
@@ -184,7 +221,7 @@ html{background:#07122a}
       try { await auth.signInWithEmailAndPassword(await resolveEmail(u.value), p.value); }
       catch (e) { err.textContent = loginErr(e); b.disabled = false; b.textContent = "Ingresar"; }
     };
-    c.append(brand(), el("h1", SERIF + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), el("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador."), f, el("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador."), el("p", "margin:14px 0 0;text-align:center;color:#7f93b8;font-size:12px", "© 2026 Pablo Andres Mendoza Calle · Todos los derechos reservados"));
+    c.append(brand(), el("h1", OPEN + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), mk("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador.", "lg-m"), f, mk("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador.", "lg-m"), mk("p", "margin:14px 0 0;text-align:center;color:#7f93b8;font-size:12px", "© 2026 Pablo Andres Mendoza Calle · Todos los derechos reservados", "lg-m"));
     box(c); u.focus();
   }
   // Sesión única: si la misma cuenta entra en otro dispositivo, la anterior se cierra.
@@ -208,7 +245,7 @@ html{background:#07122a}
   async function denied(text) {
     await ready;
     const c = card(); const b = el("button", BTN, "Cerrar sesión"); b.onclick = () => auth.signOut();
-    c.append(brand(), el("h1", SERIF + "font-size:22px;margin:0 0 8px", "Sin acceso"), el("p", "margin:0 0 16px;color:#9fb2d3", text), b); box(c);
+    c.append(brand(), el("h1", OPEN + "font-size:22px;margin:0 0 8px", "Sin acceso"), el("p", "margin:0 0 16px;color:#9fb2d3", text), b); box(c);
   }
 
   // Sesión: resuelve con el perfil {uid, email, usuario, nombre, rol}.
