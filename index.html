@@ -250,6 +250,57 @@ th{background:var(--hdr)}
 .bar-t{height:10px;border-radius:99px;background:var(--accent-soft);overflow:hidden}
 .bar-t i{display:block;height:100%;border-radius:99px;background:var(--accent)}
 .bar-r b{text-align:right}
+
+/* v54: distribución tipo red social */
+.top .right .btn{display:none}
+.top .right{gap:10px}
+#meBtn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px 4px 4px;font-weight:700;color:var(--ink)}
+#meBtn i{width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13px}
+.acts{align-items:center}
+.acts .btn.primary{padding:9px 18px}
+.more-btn{width:40px;height:40px;padding:0;justify-content:center;font-size:20px;line-height:1;border-radius:50%}
+.acts{min-width:0;max-width:100%}
+.acts .forms{flex:1 1 100%;min-width:0;max-width:100%;display:flex;gap:6px;align-items:center;overflow-x:auto;padding:2px 0}
+.head>*{min-width:0}
+.pm-back{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.35)}
+.pm{position:fixed;z-index:96;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow,0 14px 40px rgba(0,0,0,.35));min-width:240px;max-width:min(92vw,340px);max-height:75vh;overflow:auto;padding:6px}
+.pm button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;background:transparent;border:0;border-radius:10px;padding:11px 12px;font-weight:600;color:inherit}
+.pm button:hover,.pm button[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}
+.pm button.danger{color:#d93c3c}
+.pm .ph{padding:8px 12px 4px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.pm hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.pm .pt{padding:10px 12px;font-weight:800}
+.pm small{margin-left:auto;color:var(--muted);font-weight:600}
+#bnav{position:fixed;z-index:40;background:var(--panel);border:1px solid var(--line);display:flex;gap:2px;box-shadow:var(--shadow,0 -6px 24px rgba(0,0,0,.25))}
+#bnav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:8px 4px;border-radius:12px}
+#bnav button span{font-size:21px;line-height:1}
+#bnav button[aria-current="true"]{color:var(--accent)}
+#bnav button.plus span{background:var(--accent);color:var(--accent-ink);width:46px;height:34px;border-radius:12px;display:grid;place-items:center;font-size:24px;font-weight:800}
+#bnav button.plus{color:var(--ink)}
+@media (max-width:640px){.bar input[type=search]{flex:1 1 100%!important;min-width:0}.acts .btn.primary{flex:1 1 auto;justify-content:center}}
+@media (max-width:899px){
+  #bnav{left:0;right:0;bottom:0;border-width:1px 0 0;padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+  body{padding-bottom:84px}
+  .tabs,.top .sub{display:none}
+  .top{flex-wrap:nowrap}
+}
+@media (min-width:900px){
+  #bnav{left:0;top:0;bottom:0;width:84px;flex-direction:column;justify-content:flex-start;gap:6px;padding:14px 6px;border-width:0 1px 0 0}
+  #bnav button{flex:none}
+  #bnav .m-only{display:none}
+  body{padding-left:92px}
+}
+.cardsv{max-height:none!important;overflow:visible!important;border:0}
+.crow{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;margin:0 0 10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.crow.conf{border-color:#f5a300;background:var(--warn-bg,var(--panel))}
+.crow .av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:800}
+.crow .bd{min-width:0;flex:1}
+.crow .nm{font-weight:800;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.crow .sb{color:var(--muted);font-size:13px}
+.crow .ln{font-size:13px;margin-top:4px;overflow-wrap:anywhere}
+.crow .ln b{color:var(--muted);font-weight:700}
+.crow .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.crow .go{flex:none;color:var(--muted);font-size:20px;align-self:center}
 </style>
 
 <div class="app">
@@ -271,6 +322,7 @@ th{background:var(--hdr)}
   <div id="main"></div>
 </div>
 <div class="copy">© 2026 Pablo Andres Mendoza Calle · Todos los derechos reservados</div>
+<nav id="bnav" aria-label="Navegación principal"></nav>
 <div id="modals"></div>
 <div id="toastbox"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -329,7 +381,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=53;
+const PAGE=100;const APP_V=54;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -533,6 +585,69 @@ function ensureTab(){
   const cs=sheetById(S.tab);
   const ok=S.tab==='conteo'||(S.tab==='capconteo'&&(isFor()||S.isAdmin))||S.tab==='inicio'||(!!cs&&!hideSheet(cs));
   if(!ok)S.tab=S.role!=='admin'?'inicio':(sheets().find(s=>s.kind!=='master')?.id||'dotacion');}
+
+/* ============ v54: menús, navegación inferior y perfil ============ */
+function showMenu(anchor,items,title){
+  const back=h('div',{class:'pm-back',onclick:()=>close()});const pm=h('div',{class:'pm',role:'menu'});
+  const close=()=>{back.remove();pm.remove();document.removeEventListener('keydown',esc);};
+  const esc=e=>{if(e.key==='Escape')close();};document.addEventListener('keydown',esc);
+  if(title)pm.append(h('div',{class:'pt'},title));
+  for(const it of items){
+    if(!it)continue;
+    if(it.sep){pm.append(h('hr'));continue;}
+    if(it.head){pm.append(h('div',{class:'ph'},it.head));continue;}
+    pm.append(h('button',{role:'menuitem',class:it.cls||'','aria-current':it.cur?'true':null,title:it.title||null,onclick:()=>{close();setTimeout(it.fn,0);}},it.t,it.n!=null?h('small',null,it.n):null));}
+  document.body.append(back,pm);
+  const narrow=matchMedia('(max-width:899px)').matches;
+  if(narrow||!anchor){pm.style.left='8px';pm.style.right='8px';pm.style.bottom='calc(8px + env(safe-area-inset-bottom))';pm.style.maxWidth='none';if(narrow)pm.style.bottom='88px';}
+  else{const r=anchor.getBoundingClientRect();const w=pm.offsetWidth;const hh=pm.offsetHeight;
+    let left=r.left+(anchor.closest('#bnav')?r.width+8:r.width-w);left=Math.max(8,Math.min(left,innerWidth-w-8));
+    let top=anchor.closest('#bnav')?Math.min(r.top,innerHeight-hh-8):r.bottom+6;if(top+hh>innerHeight-8)top=Math.max(8,innerHeight-hh-8);
+    pm.style.left=left+'px';pm.style.top=top+'px';}
+}
+function profileItems(){
+  const hid=id=>{const b=$('#'+id);return !b||b.hidden;};const go=id=>()=>$('#'+id).click();
+  return [!hid('btnAcct')?{t:'👤 Mi cuenta',fn:go('btnAcct')}:null,
+    !hid('btnUsers')?{t:'👥 Usuarios',fn:go('btnUsers')}:null,
+    {t:'💡 ¿Cómo se usa?',fn:go('btnHelp')},
+    {t:(document.documentElement.getAttribute('data-theme')==='dark'||(!document.documentElement.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches))?'☀️ Modo claro':'🌙 Modo oscuro',fn:go('btnTheme')},
+    {sep:1},
+    !hid('btnAll')?{t:'⬇️ Descargar todo el libro (Excel)',fn:go('btnAll')}:null,
+    {t:'💾 Respaldo local',fn:go('btnBackup')},
+    S.auth&&S.auth.signOut?{sep:1}:null,
+    S.auth&&S.auth.signOut?{t:'🚪 Cerrar sesión',cls:'danger',fn:()=>S.auth.signOut()}:null];}
+function sheetItems(){
+  const vis=sheets().filter(sh=>!hideSheet(sh)&&!sh.src);const out=[];
+  const one=sh=>({t:tabIcon(sh)+(sh.kind==='master'?'Asesores':sh.name),n:(S.data[sh.id]||[]).length,cur:S.tab===sh.id,fn:()=>{if(S.isAdmin&&sh.kind!=='master'){S.grp=isFm(sh)?'formador':'monitor';}setTab(sh.id);}});
+  if(S.isAdmin){const ms=vis.filter(x=>x.kind==='master'),mo=vis.filter(x=>x.kind!=='master'&&!isFm(x)),fm=vis.filter(x=>isFm(x));
+    out.push(...ms.map(one));if(mo.length)out.push({head:'🎯 Monitor'},...mo.map(one));if(fm.length)out.push({head:'🧑‍🏫 Formador'},...fm.map(one));}
+  else out.push(...vis.map(one));
+  return out;}
+function createItems(){
+  const ctl=sheets().find(x=>(x.id==='control'||nrm(x.name)==='control')&&!x.owner);
+  const fbk=sheets().find(x=>x.batchOf&&!x.owner);const cur=S.tab&&curSheet&&(()=>{try{return curSheet();}catch(e){return null;}})();
+  const it=[];
+  if(isFor()){it.push({t:'🧑‍🏫 Nueva capacitación',fn:openNewTraining});
+    if(cur&&cur.fm&&canW(cur)&&cur.link&&!cur.multi)it.push({t:'➕ Agregar asesores a «'+cur.name+'»',fn:()=>openQuickAdd(cur)});}
+  else{
+    if(ctl&&canW(ctl))it.push({t:'➕ Agregar asesores a Control',fn:()=>{if(goSheet(ctl))openQuickAdd(ctl);}},{t:'🔄 Reemplazar mi listado de Control',fn:()=>{if(goSheet(ctl))openReplaceList(ctl);}});
+    if(fbk&&canW(fbk))it.push({t:'📝 Nuevo feedback',fn:()=>{if(goSheet(fbk))openRowForm(fbk);}},{t:'📥 Pegar feedback desde Excel',fn:()=>{if(goSheet(fbk))openImport(fbk);}},{t:'📤 Pasar mi feedback al historial',fn:()=>{if(goSheet(fbk))openPass(fbk);}});
+    if(S.isAdmin&&S.grp==='formador'||(S.isAdmin&&cur&&cur.fm))it.push({t:'🧑‍🏫 Nueva capacitación',fn:openNewTraining});
+    if(S.canCreate||S.mem)it.push({sep:1},{t:'📄 Nueva hoja',fn:openNewSheet});}
+  return it;}
+function renderNav(){
+  const box=$('#bnav');if(!box)return;
+  const cTab=(isFor()||(S.isAdmin&&S.grp==='formador'))?'capconteo':'conteo';
+  const b=(ic,l,on,cur,cls)=>h('button',{class:cls||'','aria-current':cur?'true':null,'aria-label':l,onclick:e=>on(e.currentTarget)},h('span',null,ic),l);
+  box.replaceChildren(
+    b('🏠','Inicio',()=>setTab('inicio'),S.tab==='inicio'),
+    b('📄','Hojas',a=>showMenu(a,sheetItems(),'Mis hojas'),S.tab!=='inicio'&&S.tab!=='conteo'&&S.tab!=='capconteo','m-only'),
+    b('＋','Crear',a=>{const it=createItems();if(it.length)showMenu(a,it,'Crear / agregar');else toast('No tienes nada para crear aquí.');},false,'plus'),
+    b('📊','Conteo',()=>setTab(cTab),S.tab==='conteo'||S.tab==='capconteo'),
+    b('☰','Menú',a=>showMenu(a,profileItems(),S.me||'Mi perfil'),false));}
+{const w=$('#who');const top=$('.top .right');if(top&&!$('#meBtn')){const me=h('button',{id:'meBtn','aria-label':'Mi perfil y ajustes',onclick:e=>showMenu(e.currentTarget,profileItems(),S.me||'Mi perfil')},h('i',null,'·'),h('span',{id:'meName'},''));top.append(me);}}
+function renderMe(){const b=$('#meBtn');if(!b)return;const n=String(S.me||'').trim()||'Perfil';b.querySelector('i').textContent=n.slice(0,1).toUpperCase();$('#meName').textContent=n.split(' ')[0];}
+
 function setTab(t){S.tab=t;if(S.isAdmin){const x=sheetById(t);const g=(t==='capconteo'||(x&&isFm(x)))?'formador':(t==='conteo'||(x&&x.kind!=='master'))?'monitor':null;if(g){S.grp=g;try{localStorage.setItem('ba_grp',g);}catch(e){}}}S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.noMot=false;S.page=1;S.sel=new Set();S.sort=null;S.colFs[S.tab]=S.colF;S.colF=S.colFs[t]||{};S.shellKey='';
   try{localStorage.setItem('ba_tab',t);}catch(e){}render();}
 const tabIcon=sh=>sh.kind==='master'?'👥 ':isFm(sh)?'🧑‍🏫 ':(sh.id==='control'||nrm(sh.name)==='control')?'🎯 ':sh.batchOf?'💬 ':sh.feedback?'🗂️ ':'📄 ';
@@ -569,7 +684,7 @@ function renderTabs(){
 function refresh(){S.ver++;render();}
 function render(){
   if(S.editing){S.pending=true;return;}
-  renderStatus();renderTabs();
+  renderStatus();renderTabs();renderNav();renderMe();
   if(!S.cfgLoaded&&!S.mem){$('#main').replaceChildren(h('div',{class:'panel empty'},'Cargando datos…'));return;}
   if(S.tab==='inicio'){renderHome();return;}
   if(S.tab==='conteo'){renderConteo();return;}
@@ -608,27 +723,39 @@ function buildShell(sh){
   bar.append(extra);
   if(lean&&isCollab(sh)&&!sh.feedback)bar.append(h('label',{class:'row'},h('input',{type:'checkbox',id:'mine',checked:S.mine,onchange:e=>{S.mine=e.target.checked;S.page=1;S.shellKey='';render();}}),'Solo mis filas'));
   if(lean)bar.append(h('button',{class:'btn sm','aria-expanded':String(S.showFilt),onclick:()=>{S.showFilt=!S.showFilt;S.shellKey='';render();}},S.showFilt?(isFm(sh)?'Ocultar filtros':'Ocultar filtros y semanas'):(isFm(sh)?'Filtros':'Filtros y semanas')));
-  const acts=h('div',{class:'bar'});
+  const acts=h('div',{class:'bar acts'});
   const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
-  if(W&&!master&&sh.link&&!sh.multi)acts.append(h('button',{class:'btn primary',onclick:()=>openQuickAdd(sh)},'+ Agregar asesores'));
-  if(W&&!master&&sh.link&&!sh.multi&&!sh.batchOf)acts.append(h('button',{class:'btn',title:'Pega tu nuevo listado: se conservan los que ya tenías, se agregan los nuevos y se borran los que ya no están',onclick:()=>openReplaceList(sh)},'🔄 Reemplazar mi listado'));
-  const pasteOnly=!!sh.batchOf;
-  if(pasteOnly&&S.isAdmin)acts.append(h('button',{class:'btn',onclick:openFbFormCfg,title:'Configura cómo se llena el formulario desde cada fila'},'⚙️ Autollenado del formulario'));
-  {const g=(sh.id==='control'||nrm(sh.name)==='control')&&!master?'control':(sh.batchOf?'feedback':'');const fl=g?getLinks().filter(x=>x.g===g):[];
-    if(fl.length)acts.append(h('div',{class:'bar',style:'gap:6px;align-items:center'},h('span',{class:'hint'},'Formularios:'),...fl.map(x=>linkBtn(x))));}
+  const pasteOnly=!!sh.batchOf;const link1=W&&!master&&sh.link&&!sh.multi;
+  const more=[];
+  const P=(t,fn,title)=>acts.append(h('button',{class:'btn primary',title:title||null,onclick:fn},t));
+  const M=(t,fn,title,cls)=>more.push({t,fn,title,cls});
+  /* Botones a la vista: solo lo que se usa todos los días. El resto va en «⋯ Más». */
+  if(link1)P('＋ Agregar asesores',()=>openQuickAdd(sh));
+  if(master&&S.isAdmin)P('Actualizar dotación',()=>openDotSync(),'Sube tu archivo de dotación y actualiza la lista');
+  if(W&&!simple&&!master&&!link1&&!pasteOnly)P(sh.multi?'＋ Nuevo registro':'＋ Nueva fila',()=>openRowForm(sh));
+  if(W&&!master&&pasteOnly)P('Pegar desde Excel',()=>openImport(sh));
+  if((S.isAdmin||S.role==='editor')&&pasteOnly)P('Pasar al historial →',()=>openPass(sh));
   if(master){const nc=(S.data.dotacion||[]).filter(r=>r.conflicto).length;if(nc)acts.append(h('button',{class:'btn',style:'border-color:#f5a300',onclick:openConflicts},'⚠ Conflictos de estado ('+nc+')'));}
-  if(master&&S.isAdmin){acts.append(h('button',{class:'btn primary',onclick:()=>openDotSync()},'Actualizar dotación desde archivo'));acts.append(h('button',{class:'btn',onclick:()=>openDotSync('edit')},'✏️ Editar hojas de dotación'));}
-  if(W&&!simple&&!pasteOnly&&!master)acts.append(h('button',{class:sh.multi?'btn primary':'btn',onclick:()=>openRowForm(sh)},sh.multi?'+ Nuevo registro':'+ Nueva fila'));
-  if(W&&!simple&&!master)acts.append(h('button',{class:pasteOnly?'btn primary':'btn',onclick:()=>openImport(sh)},pasteOnly?'Pegar desde Excel':'Importar / pegar desde Excel'));
-  if(W&&!simple&&!pasteOnly&&!master)acts.append(h('button',{class:'btn',onclick:()=>openBulk(sh)},'Edición masiva'));
-  if((S.isAdmin||S.role==='editor')&&sh.batchOf)acts.append(h('button',{class:'btn primary',onclick:()=>openPass(sh)},'Pasar al historial →'));
-  if(canS(sh)&&!isFor())acts.append(h('button',{class:'btn',onclick:()=>openColumns(sh)},'Columnas'));
-  if(isFm(sh)&&sh.fm&&canS(sh))acts.append(h('button',{class:'btn',onclick:()=>openCapRegions(sh)},'Regiones'));
-  if(S.isAdmin&&!master&&!sh.batchOf&&!sh.feedback&&sh.link&&!blocksOf(sh))acts.append(h('button',{class:'btn',onclick:()=>{if(addSotBlocks(sh)){S.config&&saveConfig();S.shellKey='';toast('Se agregaron las 5 semanas de revisión.');}}},'Agregar semanas SOT'));
-  if(S.isAdmin&&sh.columns.some(c=>c.list))acts.append(h('button',{class:'btn',onclick:openMotivos},'Opciones de motivo'));
-  if(canS(sh)&&!master)acts.append(h('button',{class:'btn danger',onclick:()=>deleteSheet(sh)},'Eliminar hoja'));
-  if(lean&&colsFor(sh).some(c=>c.auto==='up'||c.auto==='mod'||c.type==='calc'))acts.append(h('button',{class:'btn',onclick:()=>{S.allCols=!S.allCols;S.shellKey='';render();}},S.allCols?'Menos columnas':'Ver todas las columnas'));
-  if(S.downloads)acts.append(h('button',{class:'btn',onclick:()=>exportSheets([sh])},'Descargar Excel'));
+  /* ⋯ Más */
+  if(master&&S.isAdmin)M('✏️ Editar hojas de dotación',()=>openDotSync('edit'));
+  if(link1&&!pasteOnly)M('🔄 Reemplazar mi listado',()=>openReplaceList(sh),'Pega tu nuevo listado: conserva los que siguen, agrega los nuevos y borra los que ya no están');
+  if(W&&!simple&&!master&&!pasteOnly)M('📥 Importar desde Excel',()=>openImport(sh));
+  if(W&&!master&&pasteOnly)M('📝 Nuevo feedback (formulario)',()=>openRowForm(sh));
+  if(W&&!simple&&!pasteOnly&&!master)M('✍️ Llenar una columna (varias filas)',()=>openBulk(sh),'Escribe un mismo dato en las filas seleccionadas o en todas las visibles');
+  if(lean&&colsFor(sh).some(c=>c.auto==='up'||c.auto==='mod'||c.type==='calc'))M(S.allCols?'🙈 Ver menos columnas':'👁 Ver todas las columnas',()=>{S.allCols=!S.allCols;S.shellKey='';render();});
+  if(matchMedia('(max-width:640px)').matches&&sh.kind!=='conteo')M(S.view==='tabla'?'🗂 Ver como tarjetas':'▦ Ver como tabla',()=>{S.view=S.view==='tabla'?'':'tabla';try{localStorage.setItem('ba_view',S.view);}catch(e){}renderTable();});
+  if(S.downloads)M('⬇️ Descargar esta hoja (Excel)',()=>exportSheets([sh]));
+  const cfgItems=[];
+  if(pasteOnly&&S.isAdmin)cfgItems.push({t:'⚙️ Autollenado del formulario',fn:openFbFormCfg,title:'Configura cómo se llena el formulario desde cada fila'});
+  if(canS(sh)&&!isFor())cfgItems.push({t:'🧱 Columnas',fn:()=>openColumns(sh)});
+  if(isFm(sh)&&sh.fm&&canS(sh))cfgItems.push({t:'🌎 Regiones de la capacitación',fn:()=>openCapRegions(sh)});
+  if(S.isAdmin&&!master&&!sh.batchOf&&!sh.feedback&&sh.link&&!blocksOf(sh))cfgItems.push({t:'📆 Agregar semanas SOT/Caso',fn:()=>{if(addSotBlocks(sh)){S.config&&saveConfig();S.shellKey='';toast('Se agregaron las 5 semanas de revisión.');}}});
+  if(S.isAdmin&&sh.columns.some(c=>c.list))cfgItems.push({t:'🏷 Opciones de motivo',fn:openMotivos});
+  if(cfgItems.length){more.push({sep:1},{head:'Configurar'},...cfgItems);}
+  if(canS(sh)&&!master)more.push({sep:1},{t:'🗑 Eliminar hoja',cls:'danger',fn:()=>deleteSheet(sh)});
+  if(more.length)acts.append(h('button',{class:'btn more-btn','aria-label':'Más opciones',title:'Más opciones',onclick:e=>showMenu(e.currentTarget,more)},'⋯'));
+  {const g=(sh.id==='control'||nrm(sh.name)==='control')&&!master?'control':(sh.batchOf?'feedback':'');const fl=g?getLinks().filter(x=>x.g===g):[];
+    if(fl.length)acts.append(h('div',{class:'forms'},h('span',{class:'hint'},'Formularios:'),...fl.map(x=>linkBtn(x))));}
   ui.selbar=h('div',{class:'sel'});
   ui.tbl=h('div',{class:'tbl'});ui.tbl.addEventListener('mouseover',e=>{if(!S._drag)return;const td=e.target.closest&&e.target.closest('td[data-k]');if(!td)return;const c=curTd();if(td===c&&!isMulti(rangeCells()))return;S._noEdit=true;ui.tbl.classList.add('dragging');try{window.getSelection().removeAllRanges();}catch(x){}extendTo(td,true);});ui.pager=h('div',{class:'pager'});
   main.append(h('div',{class:'panel'},
@@ -703,7 +830,7 @@ function buildHead(sh,cols,recs,master,fbi){
       SOTL(c.label),c.derived?h('span',{class:'lk'},'enlazado'):null,c.type==='calc'||c.auto?h('span',{class:'lk'},'auto'):null,S.sort&&S.sort.key===c.key?(S.sort.dir===1?' ▲':' ▼'):''))),
     h('tr',{class:'frow',hidden:!S.isAdmin&&!S.showFilt},h('th',{class:'nosort'},nFilt()?h('button',{class:'btn sm',title:'Quitar todos los filtros de columna','aria-label':'Quitar filtros',onclick:e=>{e.stopPropagation();S.colF={};S.focusF='';S.page=1;renderTable();}},'✕'):''),
       (sh.link&&!master)?h('th',{class:'nosort'}):null,sh.batchOf?h('th',{class:'nosort'}):null,cols.map(c=>h('th',{class:'nosort'},fcell(c)))));}
-function renderTable(){
+function renderTableBase(){
   const sh=curSheet();if(!sh||!S.ui||S.tab==='conteo'||S.tab==='capconteo')return;
   const {recs,cols,fbi}=visibleRecords(sh);const master=sh.kind==='master';
   const total=(S.data[sh.id]||[]).length;
@@ -758,6 +885,59 @@ function toggleRev(sh,r,i,on){
   const a=new Set(Array.isArray(r._rv)?r._rv:[]);if(on)a.add(i);else a.delete(i);r._rv=[...a].sort();stamp(r);
   if(on){const s2=blkOn(sh);if(!s2.has(i)){s2.add(i);try{localStorage.setItem(blkKey(sh),JSON.stringify([...s2]));}catch(e){}}}
   persist(sh.id);renderTable();}
+
+const cardsMode=()=>matchMedia('(max-width:640px)').matches&&S.view!=='tabla';
+try{S.view=localStorage.getItem('ba_view')||'';}catch(e){S.view='';}
+try{matchMedia('(max-width:640px)').addEventListener('change',()=>{S.shellKey='';render();});}catch(e){}
+function renderTable(){
+  renderTableBase();
+  try{
+    if(S.ui&&S.ui.tbl)S.ui.tbl.classList.remove('cardsv');
+    if(!cardsMode())return;const sh=curSheet();if(!sh||!S.ui||S.tab==='conteo'||S.tab==='capconteo')return;
+    if(!(S.data[sh.id]||[]).length)return;
+    const {recs,cols,fbi}=visibleRecords(sh);if(!recs.length)return;
+    const slice=recs.slice((S.page-1)*PAGE,S.page*PAGE);
+    S.ui.tbl.replaceChildren(h('div',null,slice.map(x=>cardOf(sh,x,cols,fbi))));S.ui.tbl.classList.add('cardsv');
+  }catch(e){console.error(e);}}
+function cardOf(sh,{r,p},cols,fbi){
+  const ro=getRoles(sh),master=sh.kind==='master';
+  const val=k=>String(r[k]??'').trim();
+  const first=cols.find(c=>!c.derived&&!c.auto&&c.type!=='calc'&&val(c.key));
+  const name=(p&&p.nombre)||(ro.name&&val(ro.name))||(ro.user&&val(ro.user))||(ro.doc&&val(ro.doc))||(first&&val(first.key))||'(sin datos)';
+  const sub=[(p&&p.usuario)||(ro.user&&val(ro.user)),(p&&p.documento)||(ro.doc&&val(ro.doc)),p&&p.coordinador].filter(Boolean).join(' · ');
+  const BL=blocksOf(sh);const bkeys=new Set(BL?BL.flatMap(b=>b.keys):[]);
+  const chips=[];
+  if(sh.link&&!master)chips.push(p?h('span',{class:'pill ok'},'✓ En Asesores'):h('span',{class:'pill warn'},'Sin enlace'));
+  if(p&&p.estado==='BAJA')chips.push(h('span',{class:'pill bad'},'⛔ BAJA'));
+  if(BL)BL.forEach(b=>{if(blkHasData(r,b))chips.push(h('span',{class:'pill info'},'Sem '+b.label+' ✓'));});
+  const shown=cols.filter(c=>!c.derived&&!c.auto&&c.type!=='calc'&&!bkeys.has(c.key)&&!(c.role)&&val(c.key)).slice(0,3);
+  const conf=(master&&r.conflicto)||(!master&&p&&p.conflicto);
+  const open=()=>openRowEdit(sh,r,p);
+  return h('div',{class:'crow'+(conf?' conf':''),role:'button',tabindex:'0',onclick:open,onkeydown:e=>{if(e.key==='Enter')open();}},
+    h('div',{class:'av','aria-hidden':'true'},name.trim().slice(0,1).toUpperCase()),
+    h('div',{class:'bd'},h('div',{class:'nm'},name),sub?h('div',{class:'sb'},sub):null,
+      ...shown.map(c=>h('div',{class:'ln'},h('b',null,SOTL(c.label)+': '),c.type==='date'?fmtDate(val(c.key)):val(c.key).slice(0,90))),
+      chips.length?h('div',{class:'chips'},chips):null),
+    h('div',{class:'go','aria-hidden':'true'},'›'));}
+function openRowEdit(sh,r,p){
+  const can=canRow(sh,r)&&sh.kind!=='master';const cols=ownCols(sh);const inputs={};
+  const dl=h('datalist',{id:'dlEdit'});
+  const grid=h('div',{class:'grid2'});
+  const der=colsFor(sh).filter(c=>c.derived).map(c=>{const v=cellValue(sh,r,c,p,infoFor(sh));return v?h('div',{class:'hint'},h('b',null,SOTL(c.label)+': '),String(v)):null;}).filter(Boolean);
+  for(const c of cols){
+    const lst=optList(c);
+    const inp=c.type==='long'?h('textarea',{rows:3,id:'e_'+c.key}):h('input',{type:c.type==='date'?'date':'text',id:'e_'+c.key,list:lst?'dl_e_'+c.key:null,autocomplete:'off'});
+    inp.value=c.type==='date'?String(r[c.key]??''):String(r[c.key]??'');inp.disabled=!can;
+    if(lst){dl.append(dlFor(c,'dl_e_'+c.key));if(can)inp.addEventListener('focus',()=>openPicker(inp));}
+    inputs[c.key]=inp;grid.append(h('div',{class:'field',style:c.type==='long'?'grid-column:1/-1':''},h('label',{for:'e_'+c.key},SOTL(c.label)),inp));}
+  const m=modal({title:(p&&p.nombre)||'Detalle',sub:can?'Edita y pulsa Guardar.':'Solo lectura: esta fila la subió otra persona.',wide:true,body:[dl,...der,grid],actions:[]});
+  const save=()=>{
+    for(const c of cols){const v=normByType(inputs[c.key].value,c);if(v!==''&&optList(c)&&!canonOpt(c,v)){toast(optErr(c),'err');return;}}
+    for(const c of cols){const v=normByType(inputs[c.key].value,c);if(v==='')delete r[c.key];else r[c.key]=v;}
+    fixMot(sh,r);stamp(r);persist(sh.id,true);m.close();refresh();toast('Guardado.');};
+  const del=()=>{if(!confirm('¿Eliminar esta fila?'))return;S.data[sh.id]=(S.data[sh.id]||[]).filter(x=>x._id!==r._id);persist(sh.id,true);m.close();refresh();toast('Fila eliminada.');};
+  m.setActions(can?[{label:'Eliminar',onClick:del},{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:save}]:[{label:'Cerrar',primary:true,onClick:()=>m.close()}]);}
+
 function updateSel(sh,recs){
   const ids=[...S.sel].filter(id=>(S.data[sh.id]||[]).some(r=>r._id===id));S.sel=new Set(ids);
   const bar=S.ui.selbar;bar.classList.toggle('on',ids.length>0);bar.replaceChildren();
@@ -1282,19 +1462,16 @@ function renderHome(){
   const cfm=mySh[0];
   const asN=()=>{const set=new Set();for(const x of mySh)for(const r of (S.data[x.id]||[])){const p=resolveRow(x,r);set.add(p?personaKey(p):String(r.usuario||'').toUpperCase());}set.delete('');return set.size;};
   const cardsF=[card('➕','Crear una capacitación','Cada capacitación es una hoja con su nombre. Todas tienen el mismo formato.','Nueva capacitación',openNewTraining,mySh.length+' capacitaciones',false),
-    card('📊','Ver el conteo','Cuántos asesores recibieron cada capacitación y cuántas capacitaciones tiene cada asesor.','Ver conteo',()=>setTab('capconteo'),'',false),
-    card('🎯','Ver el monitoreo mensual','Los errores del mes de cada asesor y si se repiten (solo lectura).','Ver monitoreo mensual',()=>setTab('conteo'),'',false),
-    card('👥','Consultar Asesores','La lista general de asesores, con su coordinador, piso y región.','Ver Asesores',()=>setTab('dotacion'),'',false)];
+];
   const cards=isFor()?cardsF:[
     card('➕','Agregar mis asesores','Pega los DNI de los asesores que supervisas. El nombre y el coordinador salen solos.','Agregar asesores',()=>{if(goSheet(ctl))openQuickAdd(ctl);},ctl?mine(ctl)+' asesores tuyos':'',!ctl),
     card('📝','Anotar SOT / ticket de la semana','Abre tus asesores y escribe el SOT, ticket, ID y fecha. Marca la semana que quieres ver.','Ir a mis asesores',()=>{S.mine=true;S.showFilt=true;goSheet(ctl);},'',!ctl),
     card('📋','Cargar mi feedback','Registra un feedback nuevo. El motivo se elige de una lista.','Nuevo feedback',()=>{if(goSheet(fbk))openRowForm(fbk);},fbk?mine(fbk)+' por pasar':'',!fbk),
-    card('📤','Pasar mi feedback al historial','Cuando termines de revisar tu feedback, mándalo al historial. Solo se pasa lo que tú subiste.','Pasar al historial',()=>{if(goSheet(fbk))openPass(fbk);},'',!fbk),
-    card('📊','Ver el conteo del mes','Mira cuántos errores tiene cada asesor y si se repiten.','Ver monitoreo mensual',()=>setTab('conteo'),'',false)];
+    card('📤','Pasar mi feedback al historial','Cuando termines de revisar tu feedback, mándalo al historial. Solo se pasa lo que tú subiste.','Pasar al historial',()=>{if(goSheet(fbk))openPass(fbk);},'',!fbk)];
   const lk=getLinks().filter(x=>S.isAdmin||(isFor()?(x.g==='formador'||x.g==='otros'):x.g!=='formador')),grp=(g,t)=>{const a=lk.filter(x=>x.g===g).map(linkBtn).filter(Boolean);return a.length?h('div',{style:'margin-bottom:10px'},h('div',{class:'hint',style:'font-weight:600;margin-bottom:4px'},t),h('div',{class:'bar',style:'gap:6px'},a)):null;};
   const capPanel=isFor()&&mySh.length?h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,'Mis capacitaciones'),h('div',{class:'bar',style:'gap:6px'},mySh.map(x=>h('button',{class:'btn',onclick:()=>setTab(x.id)},'🧑‍🏫 '+x.name+' · '+(S.data[x.id]||[]).length))))):null;
   const lkPanel=h('div',{class:'pad'},h('h3',null,'Formularios y archivos'),grp('control','Control'),grp('feedback','Feedback'),grp('formador','Formadores'),grp('otros','Archivos'),lk.length?null:h('p',{class:'hint'},'Aún no hay enlaces.'),S.isAdmin?h('button',{class:'btn',onclick:openLinks},'Añadir o quitar enlaces'):null);
-  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',{class:'hello'},(new Date().getHours()<12?'🎅 Buenos días, ':new Date().getHours()<19?'🎄 Buenas tardes, ':'🌟 Buenas noches, ')+(S.me||'bienvenido')),S.isAdmin?null:isFor()?h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mySh.length),h('span',null,'capacitaciones')),h('div',{class:'kpi'},h('b',null,asN()),h('span',null,'asesores capacitados'))):h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mine(ctl)),h('span',null,'asesores tuyos')),h('div',{class:'kpi'},h('b',null,mine(fbk)),h('span',null,'feedbacks por pasar')),h('div',{class:'kpi pop'},h('b',null,noMotN()),h('span',null,'sin Motivo 1'),noMotN()?h('button',{class:'btn sm',style:'margin-top:6px',onclick:()=>{S.noMot=true;S.mine=true;goSheet(fbk);}},'Completar'):null)),h('p',{class:'hint'},S.isAdmin?'Aquí puedes administrar los formularios y archivos que ven todos.':'¿Qué quieres hacer hoy? Elige una opción. Si te pierdes, pulsa «¿Cómo se usa?» arriba.')),S.isAdmin?null:h('div',{class:'home'},cards)),capPanel,h('div',{class:'panel',style:'margin-top:12px'},lkPanel));}
+  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',{class:'hello'},(new Date().getHours()<12?'🎅 Buenos días, ':new Date().getHours()<19?'🎄 Buenas tardes, ':'🌟 Buenas noches, ')+(S.me||'bienvenido')),S.isAdmin?null:isFor()?h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mySh.length),h('span',null,'capacitaciones')),h('div',{class:'kpi'},h('b',null,asN()),h('span',null,'asesores capacitados'))):h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mine(ctl)),h('span',null,'asesores tuyos')),h('div',{class:'kpi'},h('b',null,mine(fbk)),h('span',null,'feedbacks por pasar')),h('div',{class:'kpi pop'},h('b',null,noMotN()),h('span',null,'sin Motivo 1'),noMotN()?h('button',{class:'btn sm',style:'margin-top:6px',onclick:()=>{S.noMot=true;S.mine=true;goSheet(fbk);}},'Completar'):null)),h('p',{class:'hint'},S.isAdmin?'Aquí puedes administrar los formularios y archivos que ven todos.':'¿Qué quieres hacer hoy? Elige una opción. Si te pierdes, abre «☰ Menú → ¿Cómo se usa?».')),S.isAdmin?null:h('div',{class:'home'},cards)),capPanel,h('div',{class:'panel',style:'margin-top:12px'},lkPanel));}
 function openHelp(){
   const stepsF=isFor();
   const step=(n,t,d)=>h('div',{class:'hstep'},h('b',null,n),h('div',null,h('div',{style:'font-weight:600'},t),h('div',{class:'hint'},d)));
