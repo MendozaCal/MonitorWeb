@@ -282,7 +282,13 @@ th{background:var(--hdr)}
   #bnav{left:0;right:0;bottom:0;border-width:1px 0 0;padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
   body{padding-bottom:84px}
   .tabs,.top .sub{display:none}
-  .top{flex-wrap:nowrap}
+  .top{display:grid;grid-template-columns:1fr auto;align-items:start;gap:4px 10px}
+  .top .brand{grid-column:1;grid-row:1}
+  .top .right{display:contents}
+  .top #meBtn{grid-column:2;grid-row:1;justify-self:end;align-self:start}
+  .top #status,.top #who{grid-column:1/-1;grid-row:2;justify-self:start;font-size:12px}
+  .top #status{grid-row:2}
+  .top #who{grid-row:3}
 }
 @media (min-width:900px){
   #bnav{left:0;top:0;bottom:0;width:84px;flex-direction:column;justify-content:flex-start;gap:6px;padding:14px 6px;border-width:0 1px 0 0}
@@ -381,7 +387,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=54;
+const PAGE=100;const APP_V=56;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -645,7 +651,7 @@ function renderNav(){
     b('＋','Crear',a=>{const it=createItems();if(it.length)showMenu(a,it,'Crear / agregar');else toast('No tienes nada para crear aquí.');},false,'plus'),
     b('📊','Conteo',()=>setTab(cTab),S.tab==='conteo'||S.tab==='capconteo'),
     b('☰','Menú',a=>showMenu(a,profileItems(),S.me||'Mi perfil'),false));}
-{const w=$('#who');const top=$('.top .right');if(top&&!$('#meBtn')){const me=h('button',{id:'meBtn','aria-label':'Mi perfil y ajustes',onclick:e=>showMenu(e.currentTarget,profileItems(),S.me||'Mi perfil')},h('i',null,'·'),h('span',{id:'meName'},''));top.append(me);}}
+{const w=$('#who');const top=$('.top .right');if(top&&!$('#meBtn')){const me=h('div',{id:'meBtn','aria-hidden':'true'},h('i',null,'·'),h('span',{id:'meName'},''));top.append(me);}}
 function renderMe(){const b=$('#meBtn');if(!b)return;const n=String(S.me||'').trim()||'Perfil';b.querySelector('i').textContent=n.slice(0,1).toUpperCase();$('#meName').textContent=n.split(' ')[0];}
 
 function setTab(t){S.tab=t;if(S.isAdmin){const x=sheetById(t);const g=(t==='capconteo'||(x&&isFm(x)))?'formador':(t==='conteo'||(x&&x.kind!=='master'))?'monitor':null;if(g){S.grp=g;try{localStorage.setItem('ba_grp',g);}catch(e){}}}S.q='';S.fCoord='';S.fPiso='';S.unl=false;S.noMot=false;S.page=1;S.sel=new Set();S.sort=null;S.colFs[S.tab]=S.colF;S.colF=S.colFs[t]||{};S.shellKey='';
@@ -917,7 +923,8 @@ function cardOf(sh,{r,p},cols,fbi){
     h('div',{class:'av','aria-hidden':'true'},name.trim().slice(0,1).toUpperCase()),
     h('div',{class:'bd'},h('div',{class:'nm'},name),sub?h('div',{class:'sb'},sub):null,
       ...shown.map(c=>h('div',{class:'ln'},h('b',null,SOTL(c.label)+': '),c.type==='date'?fmtDate(val(c.key)):val(c.key).slice(0,90))),
-      chips.length?h('div',{class:'chips'},chips):null),
+      chips.length?h('div',{class:'chips'},chips):null,
+      sh.batchOf?h('div',{class:'chips'},h('button',{class:'btn sm primary',title:'Abre el formulario con los datos de esta fila ya escritos',onclick:e=>{e.stopPropagation();openFbForm(sh,r);}},'📝 Formulario')):null),
     h('div',{class:'go','aria-hidden':'true'},'›'));}
 function openRowEdit(sh,r,p){
   const can=canRow(sh,r)&&sh.kind!=='master';const cols=ownCols(sh);const inputs={};
@@ -936,7 +943,8 @@ function openRowEdit(sh,r,p){
     for(const c of cols){const v=normByType(inputs[c.key].value,c);if(v==='')delete r[c.key];else r[c.key]=v;}
     fixMot(sh,r);stamp(r);persist(sh.id,true);m.close();refresh();toast('Guardado.');};
   const del=()=>{if(!confirm('¿Eliminar esta fila?'))return;S.data[sh.id]=(S.data[sh.id]||[]).filter(x=>x._id!==r._id);persist(sh.id,true);m.close();refresh();toast('Fila eliminada.');};
-  m.setActions(can?[{label:'Eliminar',onClick:del},{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:save}]:[{label:'Cerrar',primary:true,onClick:()=>m.close()}]);}
+  const fbBtn=sh.batchOf?{label:'📝 Formulario',onClick:()=>{m.close();openFbForm(sh,r);}}:null;
+  m.setActions(can?[{label:'Eliminar',onClick:del},fbBtn,{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:save}].filter(Boolean):[fbBtn,{label:'Cerrar',primary:true,onClick:()=>m.close()}].filter(Boolean));}
 
 function updateSel(sh,recs){
   const ids=[...S.sel].filter(id=>(S.data[sh.id]||[]).some(r=>r._id===id));S.sel=new Set(ids);
@@ -2045,7 +2053,7 @@ $('#btnBackup').addEventListener('click',()=>openBackup());
 /* ---- Cuenta y usuarios (solo cuando hay inicio de sesión propio) ---- */
 const ROLES=[['admin','Administrador'],['editor','Monitor'],['lector','Formador'],['none','Desactivado']];
 const roleName=v=>(ROLES.find(r=>r[0]===v)||[0,v])[1];
-const authMsg=e=>{const c=e&&e.code;return c==='reuse_usuario'?'Ese usuario se eliminó antes y su cuenta sigue reservada: usa otro nombre de usuario o la misma contraseña que tenía.':c==='self_delete'?'No puedes eliminar tu propio usuario.':c==='auth/email-already-in-use'?'Ese usuario ya existe.':c==='auth/weak-password'?'La contraseña debe tener al menos 6 caracteres.':(c==='auth/wrong-password'||c==='auth/invalid-credential')?'La contraseña actual no es correcta.':c==='permission-denied'||c==='invalid_argument'?'No tienes permiso para hacer esto.':(e&&e.message)||'No se pudo completar la acción.';};
+const authMsg=e=>{const c=e&&e.code;return c==='move_incomplete'?'No se terminaron de guardar los datos del usuario. No se borró nada: revisa tu conexión y vuelve a intentarlo.':c==='rules_logins'?'Faltan publicar las reglas nuevas (firestore.rules) en Firebase para poder reutilizar ese usuario.':c==='self_delete'?'No puedes eliminar tu propio usuario.':c==='auth/email-already-in-use'?'Ese usuario ya existe.':c==='auth/weak-password'?'La contraseña debe tener al menos 6 caracteres.':(c==='auth/wrong-password'||c==='auth/invalid-credential')?'La contraseña actual no es correcta.':c==='permission-denied'||c==='invalid_argument'?'No tienes permiso para hacer esto.':(e&&e.message)||'No se pudo completar la acción.';};
 function setupAccountUI(){
   if(!S.auth)return;
   $('#who').textContent=S.auth.name+' · '+roleName(S.auth.role);
@@ -2061,6 +2069,43 @@ function openAccount(){
     if(!cur.value||n1.value.length<6){toast('Escribe tu contraseña actual y una nueva de al menos 6 caracteres.','err');return;}
     if(n1.value!==n2.value){toast('Las contraseñas nuevas no coinciden.','err');return;}
     try{await S.auth.changePassword(cur.value,n1.value);m.close();toast('Contraseña cambiada.');}catch(e){toast(authMsg(e),'err');}}}]);}
+
+/* ---- Editar usuario (administrador): nombre, usuario de acceso y contraseña ---- */
+function openEditUser(u,after){
+  const fu=h('input',{type:'text',id:'euU',value:u.usuario||'',autocomplete:'off'}),fn=h('input',{type:'text',id:'euN',value:u.nombre||'',autocomplete:'off'}),fp=h('input',{type:'text',id:'euP',placeholder:'Déjala vacía para no cambiarla',autocomplete:'off'});
+  const m=modal({title:'Editar a «'+u.usuario+'»',sub:'Cambiar solo el nombre es inmediato. Cambiar el usuario o la contraseña rehace su acceso: sus asesores, hojas y filas pasan a la cuenta nueva sin perderse.',body:[
+    h('div',{class:'field'},h('label',{for:'euN'},'Nombre'),fn),
+    h('div',{class:'field'},h('label',{for:'euU'},'Usuario de acceso'),fu),
+    h('div',{class:'field'},h('label',{for:'euP'},'Contraseña nueva (mín. 6)'),fp),
+    h('p',{class:'hint'},'Si cambias el usuario, debes escribir también una contraseña. Si la persona está conectada, tendrá que volver a ingresar. Se descargará un respaldo antes de mover sus datos.')],actions:[]});
+  const go=async()=>{
+    const usuario=fu.value.trim().toLowerCase(),nombre=fn.value.trim()||usuario,clave=fp.value;
+    if(!/^[a-z0-9._-]{3,30}$/.test(usuario)){toast('El usuario debe tener de 3 a 30 letras, números, punto, guion o guion bajo, sin espacios.','err');return;}
+    const rehacer=usuario!==u.usuario||!!clave;
+    if(rehacer&&clave.length<6){toast(usuario!==u.usuario&&!clave?'Al cambiar el usuario escribe también una contraseña (mín. 6).':'La contraseña debe tener al menos 6 caracteres.','err');return;}
+    if(!rehacer&&nombre===u.nombre){m.close();return;}
+    m.setActions([{label:'Trabajando…',primary:true,disabled:true,onClick:()=>{}}]);
+    try{
+      if(!S.users.setName){throw Object.assign(new Error('shim'),{code:'old_shim'});}
+      if(!rehacer){await S.users.setName(u.uid,nombre);m.close();toast('Nombre actualizado.');after&&after();return;}
+      if(S.downloads){try{await S.downloads.save({filename:'Respaldo antes de editar '+u.usuario+' '+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify(backupObj())});}catch(e){if(!confirm('No se pudo guardar el respaldo. ¿Continuar de todos modos?')){m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar cambios',primary:true,onClick:go}]);return;}}}
+      const res=await S.users.create({usuario,nombre,clave,rol:u.rol});
+      await moveUserData(u.uid,res.uid,nombre);
+      await S.users.remove(u.uid);
+      m.close();toast('Listo: «'+usuario+'» ya puede ingresar con su nueva contraseña.');after&&after();
+    }catch(e){toast(e&&e.code==='old_shim'?'Falta subir claude-shim.js (versión 9).':authMsg(e),'err');m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar cambios',primary:true,onClick:go}]);}};
+  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar cambios',primary:true,onClick:go}]);}
+async function moveUserData(ou,nu,nombre){
+  const touched=new Set();
+  const us=S.ucfg[ou];
+  if(us){S.ucfg[nu]={sheets:us.sheets||[],rev:us.rev||0};for(const x of S.ucfg[nu].sheets){x.owner=nu;if(x.ownerName)x.ownerName=nombre;touched.add(x.id);}delete S.ucfg[ou];delete S.cwritten[ou];}
+  for(const sh of sheets()){const rows=S.data[sh.id]||[];let ch=false;for(const r of rows){if(r._o===ou){r._o=nu;ch=true;}}if(ch)touched.add(sh.id);}
+  for(const id of touched)persist(id,true);
+  await saveConfig();
+  for(let i=0;i<200&&[...touched].some(id=>S.dirty[id]);i++)await new Promise(r=>setTimeout(r,100));
+  if([...touched].some(id=>S.dirty[id]))throw Object.assign(new Error('No se terminaron de guardar los datos.'),{code:'move_incomplete'});
+  if(!S.mem){try{await S.db.doc('usheets/'+ou).delete();}catch(e){}}}
+
 function openUsers(){
   const m=modal({title:'Usuarios',wide:true,sub:'Crea usuarios y define qué puede hacer cada uno. Cada modificación queda con el nombre de quien la hizo.',body:h('p',null,'Cargando…'),actions:[{label:'Cerrar',onClick:()=>m.close()}]});
   const paint=async()=>{
@@ -2070,8 +2115,8 @@ function openUsers(){
       fp=h('input',{type:'text',id:'nuP',placeholder:'Contraseña (mín. 6)',autocomplete:'off','aria-label':'Contraseña'}),
       fr=h('select',{id:'nuR','aria-label':'Rol'},ROLES.slice(0,3).map(([v,l])=>h('option',{value:v,selected:v==='editor'},l)));
     m.setBody(
-      list.length?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Usuario','Nombre','Rol',''].map(x=>h('th',null,x)))),
-        h('tbody',null,list.map(u=>h('tr',null,h('td',{class:'mono'},u.usuario),h('td',null,u.nombre),h('td',null,h('select',{'aria-label':'Rol de '+u.usuario,onchange:async e=>{try{await S.users.setRole(u.uid,e.target.value);toast('Rol actualizado.');}catch(x){toast(authMsg(x),'err');paint();}}},ROLES.map(([v,l])=>h('option',{value:v,selected:u.rol===v},l)))),h('td',null,u.uid===S.auth.uid||u.usuario===S.auth.usuario?'':h('button',{class:'btn sm','aria-label':'Eliminar a '+u.usuario,title:'Eliminar usuario',onclick:async()=>{if(!confirm('¿Eliminar al usuario «'+u.usuario+'»?\n\nYa no podrá entrar. Sus filas en las hojas se conservan, pero perderá sus hojas privadas.'))return;if(!S.users.remove){toast('Falta subir también claude-shim.js (versión 8).','err');return;}try{await S.users.remove(u.uid);toast('Usuario «'+u.usuario+'» eliminado.');paint();}catch(x){toast(authMsg(x),'err');}}},'🗑 Eliminar'))))))):h('p',{class:'hint'},'Todavía no hay otros usuarios.'),
+      list.length?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Usuario','Nombre','Rol','',''].map(x=>h('th',null,x)))),
+        h('tbody',null,list.map(u=>h('tr',null,h('td',{class:'mono'},u.usuario),h('td',null,u.nombre),h('td',null,h('select',{'aria-label':'Rol de '+u.usuario,onchange:async e=>{try{await S.users.setRole(u.uid,e.target.value);toast('Rol actualizado.');}catch(x){toast(authMsg(x),'err');paint();}}},ROLES.map(([v,l])=>h('option',{value:v,selected:u.rol===v},l)))),h('td',null,u.uid===S.auth.uid||u.usuario===S.auth.usuario?'':h('button',{class:'btn sm','aria-label':'Editar a '+u.usuario,title:'Cambiar usuario, contraseña o nombre',onclick:()=>openEditUser(u,paint)},'✏️ Editar')),h('td',null,u.uid===S.auth.uid||u.usuario===S.auth.usuario?'':h('button',{class:'btn sm','aria-label':'Eliminar a '+u.usuario,title:'Eliminar usuario',onclick:async()=>{if(!confirm('¿Eliminar al usuario «'+u.usuario+'»?\n\nYa no podrá entrar. Sus filas en las hojas se conservan, pero perderá sus hojas privadas.'))return;if(!S.users.remove){toast('Falta subir también claude-shim.js (versión 8).','err');return;}try{await S.users.remove(u.uid);toast('Usuario «'+u.usuario+'» eliminado.');paint();}catch(x){toast(authMsg(x),'err');}}},'🗑 Eliminar'))))))):h('p',{class:'hint'},'Todavía no hay otros usuarios.'),
       h('div',{class:'field'},h('span',{class:'lab'},'Crear usuario'),h('div',{class:'row'},fu,fn,fp,fr,h('button',{class:'btn primary',onclick:async()=>{
         const usuario=fu.value.trim().toLowerCase();
         if(!/^[a-z0-9._-]{3,30}$/.test(usuario)){toast('El usuario debe tener de 3 a 30 letras, números, punto, guion o guion bajo, sin espacios.','err');return;}
