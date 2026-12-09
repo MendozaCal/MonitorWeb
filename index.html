@@ -307,6 +307,26 @@ th{background:var(--hdr)}
 .crow .ln b{color:var(--muted);font-weight:700}
 .crow .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .crow .go{flex:none;color:var(--muted);font-size:20px;align-self:center}
+
+/* v57: botones siempre a la derecha, mismo orden; hojas en la barra lateral (PC) */
+.head{flex-wrap:wrap}
+.head>.forms{flex:1 1 100%;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.head>div:first-child{flex:1 1 0;min-width:0}
+.head>.acts{flex:0 1 auto;justify-content:flex-end;max-width:62%;margin-left:auto}
+.acts .forms{justify-content:flex-end}
+.tabs:empty{display:none}
+#bnav .d-only{display:flex}#bnav hr.d-only{display:block}
+@media (max-width:899px){#bnav .d-only,#bnav .sp{display:none}.head{flex-wrap:wrap}.head>.acts{max-width:100%;flex:1 1 100%;margin-left:0}}
+@media (min-width:900px){
+  #bnav{width:92px;overflow-y:auto;scrollbar-width:none}
+  #bnav::-webkit-scrollbar{display:none}
+  body{padding-left:100px}
+  #bnav button.rs{padding:7px 3px}
+  #bnav button.rs span{font-size:20px}
+  #bnav button.rs em{font-style:normal;font-size:10.5px;line-height:1.15;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+  #bnav .sp{flex:1 1 auto;min-height:6px}
+  #bnav hr{width:60%;border:0;border-top:1px solid var(--line);margin:2px auto}
+}
 </style>
 
 <div class="app">
@@ -387,7 +407,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=56;
+const PAGE=100;const APP_V=57;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -641,15 +661,27 @@ function createItems(){
     if(S.isAdmin&&S.grp==='formador'||(S.isAdmin&&cur&&cur.fm))it.push({t:'🧑‍🏫 Nueva capacitación',fn:openNewTraining});
     if(S.canCreate||S.mem)it.push({sep:1},{t:'📄 Nueva hoja',fn:openNewSheet});}
   return it;}
+function railSheets(){
+  const vis=sheets().filter(sh=>!hideSheet(sh)&&!sh.src);
+  const top=sh=>sh.kind!=='master'&&!sh.owner&&!isFm(sh)&&((sh.id==='control'||nrm(sh.name)==='control')||sh.batchOf);
+  let list=vis.filter(sh=>!top(sh));
+  if(S.isAdmin)list=list.filter(x=>x.kind==='master'||(S.grp==='formador'?isFm(x)&&(!S.capOwner||x.owner===S.capOwner):!isFm(x)));
+  const rank=sh=>sh.kind==='master'?0:isFm(sh)?1:sh.feedback&&!sh.owner?2:3;
+  return list.map((sh,i)=>({sh,i})).sort((a,b)=>rank(a.sh)-rank(b.sh)||a.i-b.i).map(x=>x.sh);}
 function renderNav(){
   const box=$('#bnav');if(!box)return;
   const cTab=(isFor()||(S.isAdmin&&S.grp==='formador'))?'capconteo':'conteo';
   const b=(ic,l,on,cur,cls)=>h('button',{class:cls||'','aria-current':cur?'true':null,'aria-label':l,onclick:e=>on(e.currentTarget)},h('span',null,ic),l);
   box.replaceChildren(
     b('🏠','Inicio',()=>setTab('inicio'),S.tab==='inicio'),
+    b('＋','Crear',a=>{const it=createItems();if(it.length)showMenu(a,it,'Crear / agregar');else toast('No tienes nada para crear aquí.');},false,'plus d-only'),
+    h('hr',{class:'d-only'}),
+    ...railSheets().map(sh=>{const ic=(tabIcon(sh).trim().split(' ')[0])||'📄';const nm=sh.kind==='master'?'Asesores':sh.name;
+      return h('button',{class:'rs d-only','aria-current':S.tab===sh.id?'true':null,'aria-label':nm,title:nm+(sh.owner&&S.isAdmin?' · '+ownerLabel(sh):''),onclick:()=>{if(S.isAdmin&&sh.kind!=='master')S.grp=isFm(sh)?'formador':'monitor';setTab(sh.id);}},h('span',null,ic),h('em',null,nm));}),
     b('📄','Hojas',a=>showMenu(a,sheetItems(),'Mis hojas'),S.tab!=='inicio'&&S.tab!=='conteo'&&S.tab!=='capconteo','m-only'),
-    b('＋','Crear',a=>{const it=createItems();if(it.length)showMenu(a,it,'Crear / agregar');else toast('No tienes nada para crear aquí.');},false,'plus'),
+    b('＋','Crear',a=>{const it=createItems();if(it.length)showMenu(a,it,'Crear / agregar');else toast('No tienes nada para crear aquí.');},false,'plus m-only'),
     b('📊','Conteo',()=>setTab(cTab),S.tab==='conteo'||S.tab==='capconteo'),
+    h('div',{class:'sp'}),
     b('☰','Menú',a=>showMenu(a,profileItems(),S.me||'Mi perfil'),false));}
 {const w=$('#who');const top=$('.top .right');if(top&&!$('#meBtn')){const me=h('div',{id:'meBtn','aria-hidden':'true'},h('i',null,'·'),h('span',{id:'meName'},''));top.append(me);}}
 function renderMe(){const b=$('#meBtn');if(!b)return;const n=String(S.me||'').trim()||'Perfil';b.querySelector('i').textContent=n.slice(0,1).toUpperCase();$('#meName').textContent=n.split(' ')[0];}
@@ -672,12 +704,15 @@ function renderTabs(){
   items.push({home:true,i:-2,k:-1});
   items.sort((a,b)=>a.k-b.k||a.i-b.i);
   let segDone=false;
+  const topOnly=x=>x.sh&&x.sh.kind!=='master'&&!x.sh.owner&&!isFm(x.sh)&&((x.sh.id==='control'||nrm(x.sh.name)==='control')||(x.sh.batchOf));
   const seg=()=>{const nMo=vis.filter(x=>x.kind!=='master'&&!isFm(x)).length,nFm=vis.filter(x=>isFm(x)).length;
     const b=(g,l,n)=>h('button',{class:'seg-b',role:'tab','aria-selected':S.grp===g,onclick:()=>{S.grp=g;try{localStorage.setItem('ba_grp',g);}catch(e){}S.capOwner=g==='formador'?S.capOwner:'';const first=sheets().find(x=>g==='formador'?isFm(x):(x.kind!=='master'&&!isFm(x)&&!hideSheet(x)));setTab(first?first.id:(g==='formador'?'capconteo':'conteo'));}},l,h('small',null,n));
     const els=[h('div',{class:'seg',role:'tablist','aria-label':'Tipo de hojas'},b('monitor','🎯 Monitor',nMo),b('formador','🧑‍🏫 Formador',nFm))];
     if(S.grp==='formador'&&owners.size>1)els.push(h('select',{class:'seg-sel','aria-label':'Formador',onchange:e=>{S.capOwner=e.target.value;render();}},h('option',{value:''},'Todos los formadores'),[...owners].map(([k,v])=>h('option',{value:k,selected:S.capOwner===k},v))));
     return els;};
+  if(S.isAdmin){segDone=true;box.append(...seg());}
   for(const it of items){
+    if(it.home||it.conteo||it.capconteo||!topOnly(it))continue;
     if(it.home){box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='inicio',onclick:()=>setTab('inicio')},'🏠 Inicio'));continue;}
     if(it.conteo){if(S.isAdmin&&!segDone){segDone=true;box.append(...seg());}box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='conteo',onclick:()=>setTab('conteo')},'📊 Monitoreo mensual'));continue;}
     if(it.capconteo){if(S.isAdmin&&!segDone){segDone=true;box.append(...seg());}box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab==='capconteo',onclick:()=>setTab('capconteo')},'📊 Conteo capacitaciones'));continue;}
@@ -685,7 +720,6 @@ function renderTabs(){
     if(S.isAdmin&&!segDone&&sh.kind!=='master'){segDone=true;box.append(...seg());}
     box.append(h('button',{class:'tab',role:'tab','aria-selected':S.tab===sh.id,onclick:()=>setTab(sh.id)},tabIcon(sh)+(sh.kind==='master'?'Asesores':sh.name),(S.isAdmin&&sh.owner)?h('small',{title:'Hoja de '+ownerLabel(sh)},'· '+ownerLabel(sh)):null,h('small',null,n)));}
   if(S.isAdmin&&!segDone)box.append(...seg());
-  if(isFor()||S.grp!=='formador'||!S.isAdmin){if(S.canCreate||S.mem)box.append(h('button',{class:'tab add',onclick:openNewSheet,title:isFor()?'Crear una capacitación':'Crear una sección nueva'},isFor()?'+ Nueva capacitación':'+ Nueva hoja'));}
   $('#btnAll').hidden=!S.downloads;}
 function refresh(){S.ver++;render();}
 function render(){
@@ -732,7 +766,7 @@ function buildShell(sh){
   const acts=h('div',{class:'bar acts'});
   const W=canW(sh);const simple=!S.isAdmin&&isCollab(sh)&&!sh.multi;
   const pasteOnly=!!sh.batchOf;const link1=W&&!master&&sh.link&&!sh.multi;
-  const more=[];
+  const more=[];let formsEl=null;
   const P=(t,fn,title)=>acts.append(h('button',{class:'btn primary',title:title||null,onclick:fn},t));
   const M=(t,fn,title,cls)=>more.push({t,fn,title,cls});
   /* Botones a la vista: solo lo que se usa todos los días. El resto va en «⋯ Más». */
@@ -761,11 +795,11 @@ function buildShell(sh){
   if(canS(sh)&&!master)more.push({sep:1},{t:'🗑 Eliminar hoja',cls:'danger',fn:()=>deleteSheet(sh)});
   if(more.length)acts.append(h('button',{class:'btn more-btn','aria-label':'Más opciones',title:'Más opciones',onclick:e=>showMenu(e.currentTarget,more)},'⋯'));
   {const g=(sh.id==='control'||nrm(sh.name)==='control')&&!master?'control':(sh.batchOf?'feedback':'');const fl=g?getLinks().filter(x=>x.g===g):[];
-    if(fl.length)acts.append(h('div',{class:'forms'},h('span',{class:'hint'},'Formularios:'),...fl.map(x=>linkBtn(x))));}
+    if(fl.length)formsEl=h('div',{class:'forms'},h('span',{class:'hint'},'Formularios:'),...fl.map(x=>linkBtn(x)));}
   ui.selbar=h('div',{class:'sel'});
   ui.tbl=h('div',{class:'tbl'});ui.tbl.addEventListener('mouseover',e=>{if(!S._drag)return;const td=e.target.closest&&e.target.closest('td[data-k]');if(!td)return;const c=curTd();if(td===c&&!isMulti(rangeCells()))return;S._noEdit=true;ui.tbl.classList.add('dragging');try{window.getSelection().removeAllRanges();}catch(x){}extendTo(td,true);});ui.pager=h('div',{class:'pager'});
   main.append(h('div',{class:'panel'},
-    h('div',{class:'pad'},h('div',{class:'head'},h('div',null,h('h2',null,master?'Asesores (Dotación)':sh.name),h('p',{class:'hint'},friendly?friendly:note+roNote),count),acts),
+    h('div',{class:'pad'},h('div',{class:'head'},h('div',null,h('h2',null,master?'Asesores (Dotación)':sh.name),h('p',{class:'hint'},friendly?friendly:note+roNote),count),acts,formsEl),
       h('div',{class:'bar',style:'margin-top:12px'},bar),ui.selbar),
     ui.tbl,ui.pager));
 }
