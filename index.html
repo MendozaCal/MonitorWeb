@@ -329,7 +329,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=52;
+const PAGE=100;const APP_V=53;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -1793,7 +1793,7 @@ function renderConteo(){
   list.sort((a,b)=>b.mx-a.mx||b.total-a.total||String(a.name).localeCompare(String(b.name),'es'));
   const mot=[...d.labels.entries()].map(([k,l])=>({k,l,n:d.list.reduce((s,e)=>s+(e.counts[k]||0),0)})).sort((a,b)=>b.n-a.n||a.l.localeCompare(b.l));
   const all=d.list.filter(e=>e.total>0);
-  const kp=[['Evaluaciones con error',d.eval_],['Asesores con error',all.length],['Reincidentes (2 veces)',all.filter(e=>e.mx===2).length],['Críticos (3 o más)',all.filter(e=>e.mx>=3).length]].concat(isFor()?[]:[['Fuera de la lista',all.filter(e=>!e.inBase).length]]);
+  const kp=[['Evaluaciones con error',d.eval_],['Asesores con error',all.length],['Reincidentes (2 veces)',all.filter(e=>e.mx===2).length],['Críticos (3 o más)',all.filter(e=>e.mx>=3).length]];
   const sel=h('select',{id:'cMes','aria-label':'Mes',onchange:e=>{S.month=e.target.value;render();}},d.months.map(m=>h('option',{value:m,selected:m===S.month},fmtMes(m))));
   const sc=h('select',{id:'cCo','aria-label':'Coordinador',onchange:e=>{S.cCoord=e.target.value;render();}},h('option',{value:''},'Todos los coordinadores'),coords.map(c=>h('option',{value:c,selected:c===S.cCoord},c)));
   const quals=[...new Set(d.list.flatMap(e=>e.rows.map(r=>qualOf(r)||'Sin registro')))].sort((a,b)=>a.localeCompare(b,'es'));
@@ -1805,7 +1805,7 @@ function renderConteo(){
   const thead=h('thead',null,h('tr',null,['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado','Calificado por'].map(x=>h('th',{class:'nosort'},x)),mot.map(x=>h('th',{class:'nosort',title:x.l},x.l))));
   const rows=list.map(e=>{const est=e.total===0?'':e.mx>=3?['CRÍTICO','bad']:e.mx===2?['REINCIDENTE','warn']:['1 error','ok'];
     return h('tr',{style:'cursor:pointer',onclick:()=>openDetalle(e,d)},
-      h('td',null,e.name||'(sin nombre)',!e.inBase&&!isFor()?h('span',{class:'pill mute',style:'margin-left:6px',title:'No está en Control ni en Evaluación Progra'},'fuera de lista'):null,!e.linked?h('span',{class:'pill warn',style:'margin-left:6px'},'sin enlace'):null),
+      h('td',null,e.name||'(sin nombre)',!e.linked?h('span',{class:'pill warn',style:'margin-left:6px'},'sin enlace'):null),
       h('td',{class:'mono'},e.usuario||''),h('td',null,e.coord||''),h('td',{class:'num'},e.total||''),h('td',{class:'num'},e.mx||''),h('td',null,est?h('span',{class:'pill '+est[1]},est[0]):''),h('td',{class:'wrap',style:'min-width:150px'},qualTxt(e.rows)),
       mot.map(x=>{const n=e.counts[x.k]||0;return h('td',{class:'c'+Math.min(n,3)},n||'·');}));});
   const fbS=d.fb,obsAll=fbS.obsMes||{},canObs=canS(fbS);
