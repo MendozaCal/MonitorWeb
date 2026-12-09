@@ -2,13 +2,19 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
-  window.SHIM_VERSION = 8;
+  window.SHIM_VERSION = 9;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
   const toEmail = u => { u = String(u || "").trim().toLowerCase(); return u.includes("@") ? u : u + DOMAIN; };
   const toUser = e => String(e || "").replace(/@baseweb\.local$/i, "");
   const VALID = /^[a-z0-9._-]{3,30}$/;
+  // El correo interno de acceso normalmente es usuario@dominio, pero puede ser otro si el administrador rehízo la cuenta.
+  const resolveEmail = async v => {
+    v = String(v || "").trim().toLowerCase(); if (v.includes("@")) return v;
+    try { const d = await fs.doc("logins/" + v).get(); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
+    return toEmail(v);
+  };
 
   /* ---- Escena nocturna navideña (fondo del inicio de sesión y de la app en modo oscuro) ---- */
   const APP_NAME = window.APP_NAME || "RADAR";
@@ -117,7 +123,7 @@ html{background:#07122a}
       ev.preventDefault(); err.textContent = "";
       if (!u.value.trim() || !p.value) { err.textContent = "Escribe usuario y contraseña."; return; }
       b.disabled = true; b.textContent = "Ingresando…";
-      try { await auth.signInWithEmailAndPassword(toEmail(u.value), p.value); }
+      try { await auth.signInWithEmailAndPassword(await resolveEmail(u.value), p.value); }
       catch (e) { err.textContent = loginErr(e); b.disabled = false; b.textContent = "Ingresar"; }
     };
     c.append(brand(), el("h1", SERIF + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), el("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador."), f, el("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador."), el("p", "margin:14px 0 0;text-align:center;color:#7f93b8;font-size:12px", "© 2026 Pablo Andres Mendoza Calle · Todos los derechos reservados"));
@@ -224,26 +230,32 @@ html{background:#07122a}
     async create({ usuario, nombre, clave, rol }) {
       if (!VALID.test(usuario)) throw Object.assign(new Error("Usuario no válido"), { code: "invalid_usuario" });
       const a = secAuth();
-      let cred;
-      try { cred = await a.createUserWithEmailAndPassword(toEmail(usuario), clave); }
+      let cred, email = toEmail(usuario);
+      try { cred = await a.createUserWithEmailAndPassword(email, clave); }
       catch (e) {
-        // Si el usuario se eliminó antes, su cuenta de acceso sigue existiendo: se reutiliza si la contraseña coincide.
+        // La cuenta de acceso de ese usuario ya existe (usuario eliminado o rehecho): se crea una nueva con otro correo interno.
         if (e && e.code === "auth/email-already-in-use") {
-          try { cred = await a.signInWithEmailAndPassword(toEmail(usuario), clave); }
-          catch (e2) { throw Object.assign(new Error("Usuario eliminado antes"), { code: "reuse_usuario" }); }
+          email = usuario + "." + Math.random().toString(36).slice(2, 7) + DOMAIN;
+          try { await fs.doc("logins/" + usuario).set({ email }); }
+          catch (e2) { throw Object.assign(new Error("Publica las reglas nuevas"), { code: "rules_logins" }); }
+          cred = await a.createUserWithEmailAndPassword(email, clave);
         } else throw e;
       }
+      if (email === toEmail(usuario)) { try { await fs.doc("logins/" + usuario).delete(); } catch (e) {} }
       const uid = cred.user.uid;
       await a.signOut();
-      await fs.doc("usuarios/" + uid).set({ usuario, nombre: nombre || usuario, rol: rol || "editor", email: toEmail(usuario), creado: new Date().toISOString(), creadoPor: s.usuario });
+      await fs.doc("usuarios/" + uid).set({ usuario, nombre: nombre || usuario, rol: rol || "editor", email, creado: new Date().toISOString(), creadoPor: s.usuario });
       return { uid };
     },
+    async setName(uid, nombre) { await fs.doc("usuarios/" + uid).update({ nombre }); },
     async setRole(uid, rol) { await fs.doc("usuarios/" + uid).update({ rol }); },
     // Elimina el perfil (el usuario ya no puede entrar) y la estructura de sus hojas. Sus filas quedan en las hojas.
     async remove(uid) {
       if (uid === s.uid) throw Object.assign(new Error("No puedes eliminarte a ti mismo"), { code: "self_delete" });
+      let prof = null; try { const d = await fs.doc("usuarios/" + uid).get(); prof = d.exists ? d.data() : null; } catch (e) {}
       await fs.doc("usuarios/" + uid).delete();
       try { await fs.doc("usheets/" + uid).delete(); } catch (e) {}
+      try { if (prof && prof.usuario) { const l = await fs.doc("logins/" + prof.usuario).get(); if (l.exists && l.data().email === prof.email) await fs.doc("logins/" + prof.usuario).delete(); } } catch (e) {}
     }
   });
 
