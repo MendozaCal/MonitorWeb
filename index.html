@@ -416,7 +416,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=59;
+const PAGE=100;const APP_V=60;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -981,13 +981,17 @@ function openRowEdit(sh,r,p){
     if(lst){dl.append(dlFor(c,'dl_e_'+c.key));if(can)inp.addEventListener('focus',()=>openPicker(inp));}
     inputs[c.key]=inp;grid.append(h('div',{class:'field',style:c.type==='long'?'grid-column:1/-1':''},h('label',{for:'e_'+c.key},SOTL(c.label)),inp));}
   const m=modal({title:(p&&p.nombre)||'Detalle',sub:can?'Edita y pulsa Guardar.':'Solo lectura: esta fila la subió otra persona.',wide:true,body:[dl,...der,grid],actions:[]});
-  const save=()=>{
-    for(const c of cols){const v=normByType(inputs[c.key].value,c);if(v!==''&&optList(c)&&!canonOpt(c,v)){toast(optErr(c),'err');return;}}
+  const apply=()=>{
+    for(const c of cols){const v=normByType(inputs[c.key].value,c);if(v!==''&&optList(c)&&!canonOpt(c,v)){toast(optErr(c),'err');return false;}}
     for(const c of cols){const v=normByType(inputs[c.key].value,c);if(v==='')delete r[c.key];else r[c.key]=v;}
-    fixMot(sh,r);stamp(r);persist(sh.id,true);m.close();refresh();toast('Guardado.');};
+    fixMot(sh,r);stamp(r);persist(sh.id,true);return true;};
+  const save=()=>{if(!apply())return;m.close();refresh();toast('Guardado.');};
+  /* v60: pasar esta fila al historial desde el detalle (guarda lo editado y abre la confirmación) */
+  const canPass=!!sh.batchOf&&(S.isAdmin||S.role==='editor')&&(S.isAdmin||r._o===S.uid);
+  const passBtn=canPass?{label:'📤 Al historial',onClick:()=>{if(can&&!apply())return;m.close();refresh();openPass(sh,[r._id]);}}:null;
   const del=()=>{if(!confirm('¿Eliminar esta fila?'))return;S.data[sh.id]=(S.data[sh.id]||[]).filter(x=>x._id!==r._id);persist(sh.id,true);m.close();refresh();toast('Fila eliminada.');};
   const fbBtn=sh.batchOf?{label:'📝 Formulario',onClick:()=>{m.close();openFbForm(sh,r);}}:null;
-  m.setActions(can?[{label:'Eliminar',onClick:del},fbBtn,{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:save}].filter(Boolean):[fbBtn,{label:'Cerrar',primary:true,onClick:()=>m.close()}].filter(Boolean));}
+  m.setActions(can?[{label:'Eliminar',onClick:del},fbBtn,passBtn,{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:save}].filter(Boolean):[fbBtn,passBtn,{label:'Cerrar',primary:true,onClick:()=>m.close()}].filter(Boolean));}
 
 function updateSel(sh,recs){
   const ids=[...S.sel].filter(id=>(S.data[sh.id]||[]).some(r=>r._id===id));S.sel=new Set(ids);
