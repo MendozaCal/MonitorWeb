@@ -308,6 +308,10 @@ th{background:var(--hdr)}
 .crow .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .crow .go{flex:none;color:var(--muted);font-size:20px;align-self:center}
 
+/* v61: la pestaña seleccionada se ve en ambos modos (antes el fondo claro tapaba la letra blanca) */
+:root[data-theme="light"] .tab[aria-selected="true"],:root[data-theme="dark"] .tab[aria-selected="true"]{background:linear-gradient(135deg,#c62828,#e0453a);color:#fff;border-color:#c62828;box-shadow:0 4px 14px rgba(198,40,40,.35)}
+:root[data-theme="light"] .tab[aria-selected="true"] small,:root[data-theme="dark"] .tab[aria-selected="true"] small{background:rgba(255,255,255,.25);color:#fff}
+:root[data-theme="light"] .tab:not([aria-selected="true"]){color:#4a3a36}
 /* v59: modo claro = el mismo paisaje de día; paneles translúcidos */
 :root[data-theme="light"] body{background:transparent!important}
 :root[data-theme="light"] .panel{background:rgba(255,255,255,.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-color:rgba(255,255,255,.75);box-shadow:0 14px 40px rgba(40,90,140,.2)}
@@ -415,8 +419,8 @@ function toast(msg,kind){const t=h('div',{class:'toast'+(kind==='err'?' err':'')
 const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true,isAdmin:true,role:'admin',uid:'',canCreate:true,ucfg:{},cwritten:{},cr:0,cScope:null,colF:{},colFs:{},nchO:{},mine:false,showFilt:true,allCols:false,focusF:'',config:null,cfgLoaded:false,
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
-  shellKey:'',month:'',showAll:false,cCoord:'',status:'busy',err:''};
-const PAGE=100;const APP_V=60;
+  shellKey:'',month:'',showAll:false,cCoord:'',cCamp:'',status:'busy',err:''};
+const PAGE=100;const APP_V=61;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -426,10 +430,20 @@ const sheets=()=>{const a=cfg().sheets.slice();for(const k of Object.keys(S.ucfg
   return a;};
 const DEFAULT_MOTIVOS=['SPEECH','SIN VERIFICACIÓN EN SGA','REGISTRO INCORRECTO EN SGA','VARIOS','SIN PLANTILLA EN TOA','TRANSACCIÓN SIN AUTORIZACIÓN DEL CLIENTE','VALIDACIÓN DE TITULARIDAD','REPROGRAMACIÓN A FRANJA INCORRECTA','RECHAZO INCORRECTO ODN','SIN DESCARTES DE ESTADO POR SERVICIO','SIN VERIFICACIÓN INCÓGNITO','SIN VERIFICACIÓN ACS','SIN REGISTRO EN SGA','CANTIDAD DE LLAMADAS','DOMINIO DE LLAMADA','REVISIÓN ODN'];
 /* Columnas con lista cerrada de opciones (Motivo y Motivo 2 del Feedback). El administrador edita la lista. */
-const optList=c=>c&&c.list==='motivos'?((S.config&&Array.isArray(S.config.motivos)&&S.config.motivos.length)?S.config.motivos:DEFAULT_MOTIVOS):null;
+/* v61: campañas designadas por usuario y motivos por campaña */
+const CAMPS=['Fija Masiva','Back Office','Minimesas'];
+const campsOf=uid=>{const u=(S.config&&S.config.userCamps)||{};return Array.isArray(u[uid])?u[uid].filter(c=>CAMPS.includes(c)):[];};
+const myCamps=()=>S.isAdmin?[]:campsOf(S.uid);
+const motGen=()=>(S.config&&Array.isArray(S.config.motivos)&&S.config.motivos.length)?S.config.motivos:DEFAULT_MOTIVOS;
+const motCamp=k=>{const m=S.config&&S.config.motivosCamp;return m&&Array.isArray(m[k])?m[k]:[];};
+const uniqOpts=a=>{const seen=new Set(),o=[];for(const x of a){const t=String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');if(!t||seen.has(t))continue;seen.add(t);o.push(x);}return o;};
+const motAll=()=>uniqOpts([...motGen(),...CAMPS.flatMap(motCamp)]);
+const motMine=()=>{const mc=myCamps();return mc.length?uniqOpts([...motGen(),...mc.flatMap(motCamp)]):motAll();};
+/* Columnas con lista cerrada de opciones (Motivo y Motivo 2 del Feedback). El administrador edita la lista; cada usuario ve las de su campaña. */
+const optList=c=>c&&c.list==='motivos'?motMine():null;
 const SOTL=v=>String(v==null?'':v).replace(/\bSOT\b/gi,'SOT/Caso');
 const nrm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
-const canonOpt=(c,v)=>{const o=optList(c);if(!o)return v;const t=nrm(v);return o.find(x=>nrm(x)===t)||null;};
+const canonOpt=(c,v)=>{const o=optList(c);if(!o)return v;const t=nrm(v);return o.find(x=>nrm(x)===t)||motAll().find(x=>nrm(x)===t)||null;};
 const dlFor=(c,id)=>{const o=optList(c);return o?h('datalist',{id},o.map(x=>h('option',{value:x}))):null;};
 const optErr=c=>'«'+c.label+'»: elige una de las opciones de la lista. Si falta una, pídele al administrador que la agregue.';
 const openPicker=i=>{try{if(i.showPicker)i.showPicker();}catch(e){}};
@@ -491,7 +505,7 @@ const AUTO_UP={key:'_up',label:'SUBIDO POR',auto:'up'};
 const colsFor=sh=>{let c=(sh.feedback||sh.batchOf)?sh.columns.concat(AUTO_FB):sh.columns;
 if(isCollab(sh))c=c.concat([AUTO_UP]);return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
 const fmtStamp=t=>{if(!t)return '';const d=new Date(t);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
-const stamp=r=>{if(S.me){if(!r._o)r._o=S.isAdmin?'shared':S.uid;const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;}r._by=S.me;r._at=t;}return r;};
+const stamp=r=>{if(S.me){if(!r._o)r._o=S.isAdmin?'shared':S.uid;const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;if(!r._camp){const mc=myCamps();if(mc.length===1)r._camp=mc[0];}}r._by=S.me;r._at=t;}return r;};
 const qualOf=r=>r._cby||r._by||'';
 const upName=r=>qualOf(r)||(r._o==='shared'?'Administrador':'');
 const qualTxt=rows=>{const m=new Map();let none=0;for(const r of rows){const q=qualOf(r);if(q)m.set(q,(m.get(q)||0)+1);else none++;}
@@ -1554,14 +1568,22 @@ $('#btnHelp').addEventListener('click',openHelp);
 
 /* ---- Opciones de motivo (solo administrador) ---- */
 function openMotivos(){
-  const cur=optList({list:'motivos'});
-  const ta=h('textarea',{rows:14,id:'mvTa','aria-label':'Opciones de motivo',style:'width:100%;box-sizing:border-box'});ta.value=cur.join('\n');
-  const m=modal({title:'Opciones de motivo',sub:'Una opción por línea. Estas son las únicas que se podrán elegir en Motivo y Motivo 2 de Feedback e Historial Feedback.',body:[ta,
+  const st={gen:motGen().slice(),camps:Object.fromEntries(CAMPS.map(k=>[k,motCamp(k).slice()]))};
+  let cur='';
+  const ta=h('textarea',{rows:14,id:'mvTa','aria-label':'Opciones de motivo',style:'width:100%;box-sizing:border-box'});
+  const sel=h('select',{id:'mvSel','aria-label':'Lista de motivos'},h('option',{value:''},'General (todas las campañas)'),CAMPS.map(k=>h('option',{value:k},k)));
+  const parse=()=>{const seen=new Set(),list=[];for(const l of ta.value.split(/\n/)){const t=l.replace(/\s+/g,' ').trim();if(!t||seen.has(nrm(t)))continue;seen.add(nrm(t));list.push(t);}return list;};
+  const store=()=>{const l=parse();if(cur==='')st.gen=l;else st.camps[cur]=l;};
+  const load=()=>{ta.value=(cur===''?st.gen:st.camps[cur]).join('\n');};
+  sel.addEventListener('change',()=>{store();cur=sel.value;load();hint.textContent=cur===''?'Estas opciones las ven todos, sea cual sea su campaña.':'Solo las ven los usuarios con «'+cur+'» entre sus campañas (además de las generales).';});
+  const hint=h('p',{class:'hint'},'Estas opciones las ven todos, sea cual sea su campaña.');
+  load();
+  const m=modal({title:'Opciones de motivo',sub:'Una opción por línea. Cada usuario elige solo entre las generales y las de su campaña. Quien no tiene campaña asignada ve todas.',body:[h('div',{class:'field'},h('label',{for:'mvSel'},'Lista'),sel),ta,hint,
     h('p',{class:'hint'},'Si cambias el nombre de una opción, los registros ya guardados conservan el texto anterior. Para corregirlos usa la edición masiva.')],actions:[]});
-  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Restablecer lista inicial',onClick:()=>{ta.value=DEFAULT_MOTIVOS.join('\n');}},{label:'Guardar',primary:true,onClick:async()=>{
-    const seen=new Set(),list=[];for(const l of ta.value.split(/\n/)){const t=l.replace(/\s+/g,' ').trim();if(!t||seen.has(nrm(t)))continue;seen.add(nrm(t));list.push(t);}
-    if(!list.length){toast('Escribe al menos una opción.','err');return;}
-    ensureCfg().motivos=list;m.close();await saveConfig();toast('Opciones guardadas ('+list.length+').');}}]);}
+  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Restablecer lista inicial',onClick:()=>{if(cur===''){ta.value=DEFAULT_MOTIVOS.join('\n');}else ta.value='';}},{label:'Guardar',primary:true,onClick:async()=>{
+    store();if(!st.gen.length&&!CAMPS.some(k=>st.camps[k].length)){toast('Escribe al menos una opción.','err');return;}
+    const c=ensureCfg();c.motivos=st.gen.length?st.gen:DEFAULT_MOTIVOS.slice();c.motivosCamp=Object.fromEntries(CAMPS.map(k=>[k,st.camps[k]]));
+    m.close();await saveConfig();toast('Opciones guardadas.');}}]);}
 
 /* ---- Eliminar hoja ---- */
 const STD_SHEETS=[{"id": "feedback", "name": "Historial Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "feedback": {"sot": "sot", "user": "usuario", "date": "fecha", "m1": "motivo", "m2": "motivo2"}, "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}, {"id": "feedback_lote", "name": "Feedback", "kind": "sheet", "link": true, "multi": true, "countBase": false, "batchOf": "feedback", "columns": [{"key": "sot", "label": "SOT", "type": "text"}, {"key": "ticket", "label": "TICKET", "type": "text"}, {"key": "usuario", "label": "USUARIO", "type": "text", "role": "user"}, {"key": "d_piso", "label": "PISO", "type": "text", "derived": "piso"}, {"key": "d_nombre", "label": "NOMBRE", "type": "text", "derived": "nombre"}, {"key": "d_coord", "label": "COORDINADOR", "type": "text", "derived": "coordinador"}, {"key": "fecha", "label": "FECHA DE EVA", "type": "date"}, {"key": "obs", "label": "OBS", "type": "long"}, {"key": "motivo", "label": "MOTIVO", "type": "text"}, {"key": "motivo2", "label": "MOTIVO2", "type": "text"}]}];
@@ -1989,6 +2011,13 @@ const scopeOf=sh=>sh.owner||'';
 function scopeOpts(){const m=new Map();for(const s of sheets())if(s.feedback)m.set(scopeOf(s),s.owner?(s.ownerName||'Editor'):'Compartido');return m;}
 function curScope(){const o=scopeOpts();if(S.cScope===null||!o.has(S.cScope))S.cScope=o.has(S.uid)&&!S.isAdmin?S.uid:(o.has('')?'':[...o.keys()][0]);return S.cScope;}
 const scopeSheets=()=>{const c=curScope();return sheets().filter(s=>scopeOf(s)===c);};
+/* Campaña de un registro: la marcada en la fila (_camp); si no, la que sale de su motivo (si solo existe en una campaña); si no, las del usuario que lo subió. */
+const rowCamps=(r,c)=>{
+  if(r._camp&&CAMPS.includes(r._camp))return [r._camp];
+  const gen=new Set(motGen().map(nrm)),hit=new Set();
+  for(const key of [c&&c.m1,c&&c.m2]){const v=nrm(key?r[key]:'');if(!v||gen.has(v))continue;for(const k of CAMPS)if(motCamp(k).some(x=>nrm(x)===v))hit.add(k);}
+  return hit.size?[...hit]:campsOf(r._o);};
+const rowInCamp=(r,k,c)=>{const cs=rowCamps(r,c);return k==='__none'?!cs.length:cs.includes(k);};
 function conteoData(month){
   const fb=scopeSheets().find(s=>s.feedback);if(!fb)return null;const info=feedbackInfo(fb),c=fb.feedback;
   const map=new Map(),labels=new Map();
@@ -1997,6 +2026,7 @@ function conteoData(month){
     for(const r of S.data[sh.id]||[]){const p=resolveRow(sh,r);const k=rowKey(sh,r,p);if(k&&!map.has(k))map.set(k,mkEntry(p,r,sh,true));}}
   let eval_=0;
   for(const r of S.data[fb.id]||[]){const i=info.get(r._id);if(!i||i.dup||i.mes!==month)continue;
+    if(S.cCamp&&!rowInCamp(r,S.cCamp,c))continue;
     const p=resolveRow(fb,r);const k=rowKey(fb,r,p)||'?';
     let e=map.get(k);if(!e){e=mkEntry(p,r,fb,false);map.set(k,e);}
     e.total++;eval_++;
@@ -2014,7 +2044,7 @@ function conteoFilter(d){
     &&(!S.cEst||estOf(e)===S.cEst)
     &&(!S.cMot||(e.counts[S.cMot]||0)>0)
     &&(!S.cQual||e.rows.some(r=>(qualOf(r)||'Sin registro')===S.cQual)));}
-const conteoNF=()=>[S.cQ,S.cCoord,S.cEst,S.cMot,S.cQual].filter(Boolean).length;
+const conteoNF=()=>[S.cQ,S.cCoord,S.cEst,S.cMot,S.cQual,S.cCamp].filter(Boolean).length;
 function renderConteo(){
   const main=$('#main');const d0=conteoData(S.month||'');
   if(!d0){main.replaceChildren(h('div',{class:'panel empty'},'Todavía no hay una hoja de feedback.'));return;}
@@ -2033,7 +2063,8 @@ function renderConteo(){
   const fe=h('select',{id:'cEs','aria-label':'Estado',onchange:e=>{S.cEst=e.target.value;render();}},h('option',{value:''},'Todos los estados'),['CRÍTICO','REINCIDENTE','1 error'].map(v=>h('option',{value:v,selected:v===S.cEst},v)));
   const fm=h('select',{id:'cMo','aria-label':'Motivo',onchange:e=>{S.cMot=e.target.value;render();}},h('option',{value:''},'Todos los motivos'),[...d.labels.entries()].sort((a,b)=>a[1].localeCompare(b[1],'es')).map(([k,l])=>h('option',{value:k,selected:k===S.cMot},l)));
   const fc=h('select',{id:'cCa','aria-label':'Calificado por',onchange:e=>{S.cQual=e.target.value;render();}},h('option',{value:''},'Todos los calificadores'),quals.map(v=>h('option',{value:v,selected:v===S.cQual},v)));
-  const fclr=conteoNF()?h('button',{class:'btn sm',onclick:()=>{S.cQ=S.cCoord=S.cEst=S.cMot=S.cQual='';render();}},'✕ Quitar filtros ('+conteoNF()+')'):null;
+  const fcp=h('select',{id:'cCp','aria-label':'Campaña',onchange:e=>{S.cCamp=e.target.value;render();}},h('option',{value:''},'Todas las campañas'),CAMPS.map(k=>h('option',{value:k,selected:k===S.cCamp},k)),h('option',{value:'__none',selected:S.cCamp==='__none'},'Sin campaña asignada'));
+  const fclr=conteoNF()?h('button',{class:'btn sm',onclick:()=>{S.cQ=S.cCoord=S.cEst=S.cMot=S.cQual=S.cCamp='';render();}},'✕ Quitar filtros ('+conteoNF()+')'):null;
   const thead=h('thead',null,h('tr',null,['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado','Calificado por'].map(x=>h('th',{class:'nosort'},x)),mot.map(x=>h('th',{class:'nosort',title:x.l},x.l))));
   const rows=list.map(e=>{const est=e.total===0?'':e.mx>=3?['CRÍTICO','bad']:e.mx===2?['REINCIDENTE','warn']:['1 error','ok'];
     return h('tr',{style:'cursor:pointer',onclick:()=>openDetalle(e,d)},
@@ -2049,7 +2080,7 @@ function renderConteo(){
     h('div',{class:'pad'},h('div',{class:'head'},h('div',null,h('h2',null,'Monitoreo mensual de errores por asesor y motivo'),
       h('p',{class:'hint'},'Sale del historial de feedback. Cuenta solo lo que ya está en el historial. La lista de asesores es la de las hojas marcadas para el conteo (Control y Evaluación Progra). Amarillo: 2 veces el mismo motivo en el mes. Rojo: 3 o más.')),
       S.downloads?h('button',{class:'btn',onclick:()=>exportConteo(d,mot)},'Descargar Excel'):null),
-      h('div',{class:'bar',style:'margin:12px 0'},scopeOpts().size>1?h('select',{id:'cSc','aria-label':'Hojas',onchange:e=>{S.cScope=e.target.value;S.month='';render();}},[...scopeOpts().entries()].map(([k,l])=>h('option',{value:k,selected:k===S.cScope},k===''?'Hojas compartidas':'Hojas de '+l))):null,sel,sc,fq,fe,fm,fc,fclr,h('span',{class:'hint'},list.length+' de '+all.length+' asesores')),OBS,
+      h('div',{class:'bar',style:'margin:12px 0'},scopeOpts().size>1?h('select',{id:'cSc','aria-label':'Hojas',onchange:e=>{S.cScope=e.target.value;S.month='';render();}},[...scopeOpts().entries()].map(([k,l])=>h('option',{value:k,selected:k===S.cScope},k===''?'Hojas compartidas':'Hojas de '+l))):null,sel,fcp,sc,fq,fe,fm,fc,fclr,h('span',{class:'hint'},list.length+' de '+all.length+' asesores')),OBS,
       h('div',{class:'kpis'},kp.map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l))))),
     list.length?h('div',{class:'tbl'},h('table',null,thead,h('tbody',null,rows,tfoot))):h('div',{class:'empty'},h('h3',null,conteoNF()?'Sin resultados con esos filtros':'Sin errores en este mes'),h('p',null,'No hay registros de feedback para el mes y filtros elegidos.')),
     qualPanel(d)));}
@@ -2147,12 +2178,22 @@ async function moveUserData(ou,nu,nombre){
   const us=S.ucfg[ou];
   if(us){S.ucfg[nu]={sheets:us.sheets||[],rev:us.rev||0};for(const x of S.ucfg[nu].sheets){x.owner=nu;if(x.ownerName)x.ownerName=nombre;touched.add(x.id);}delete S.ucfg[ou];delete S.cwritten[ou];}
   for(const sh of sheets()){const rows=S.data[sh.id]||[];let ch=false;for(const r of rows){if(r._o===ou){r._o=nu;ch=true;}}if(ch)touched.add(sh.id);}
+  {const c=ensureCfg();if(c.userCamps&&c.userCamps[ou]){c.userCamps=Object.assign({},c.userCamps);c.userCamps[nu]=c.userCamps[ou];delete c.userCamps[ou];}}
   for(const id of touched)persist(id,true);
   await saveConfig();
   for(let i=0;i<200&&[...touched].some(id=>S.dirty[id]);i++)await new Promise(r=>setTimeout(r,100));
   if([...touched].some(id=>S.dirty[id]))throw Object.assign(new Error('No se terminaron de guardar los datos.'),{code:'move_incomplete'});
   if(!S.mem){try{await S.db.doc('usheets/'+ou).delete();}catch(e){}}}
 
+function openCamps(u,after){
+  const cur=new Set(campsOf(u.uid));
+  const cbs=CAMPS.map(k=>{const c=h('input',{type:'checkbox',id:'cmp_'+k.replace(/\s/g,'_'),checked:cur.has(k)});return [k,c];});
+  const m=modal({title:'Campañas de «'+u.usuario+'»',sub:'Designa 1 o 2 campañas. Esa persona verá solo los motivos de sus campañas y sus registros se cuentan en ellas.',body:cbs.map(([k,c])=>h('label',{class:'opt'},c,k)).concat([h('p',{class:'hint'},'Si no marcas ninguna, verá todos los motivos y sus registros aparecerán como «Sin campaña asignada» en el Conteo.')]),actions:[]});
+  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:async()=>{
+    const sel=cbs.filter(([k,c])=>c.checked).map(([k])=>k);
+    if(sel.length>2){toast('Elige como máximo 2 campañas.','err');return;}
+    const c=ensureCfg();c.userCamps=Object.assign({},c.userCamps||{});if(sel.length)c.userCamps[u.uid]=sel;else delete c.userCamps[u.uid];
+    m.close();await saveConfig();toast('Campañas guardadas.');after&&after();}}]);}
 function openUsers(){
   const m=modal({title:'Usuarios',wide:true,sub:'Crea usuarios y define qué puede hacer cada uno. Cada modificación queda con el nombre de quien la hizo.',body:h('p',null,'Cargando…'),actions:[{label:'Cerrar',onClick:()=>m.close()}]});
   const paint=async()=>{
@@ -2162,8 +2203,8 @@ function openUsers(){
       fp=h('input',{type:'text',id:'nuP',placeholder:'Contraseña (mín. 6)',autocomplete:'off','aria-label':'Contraseña'}),
       fr=h('select',{id:'nuR','aria-label':'Rol'},ROLES.slice(0,3).map(([v,l])=>h('option',{value:v,selected:v==='editor'},l)));
     m.setBody(
-      list.length?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Usuario','Nombre','Rol','',''].map(x=>h('th',null,x)))),
-        h('tbody',null,list.map(u=>h('tr',null,h('td',{class:'mono'},u.usuario),h('td',null,u.nombre),h('td',null,h('select',{'aria-label':'Rol de '+u.usuario,onchange:async e=>{try{await S.users.setRole(u.uid,e.target.value);toast('Rol actualizado.');}catch(x){toast(authMsg(x),'err');paint();}}},ROLES.map(([v,l])=>h('option',{value:v,selected:u.rol===v},l)))),h('td',null,u.uid===S.auth.uid||u.usuario===S.auth.usuario?'':h('button',{class:'btn sm','aria-label':'Editar a '+u.usuario,title:'Cambiar usuario, contraseña o nombre',onclick:()=>openEditUser(u,paint)},'✏️ Editar')),h('td',null,u.uid===S.auth.uid||u.usuario===S.auth.usuario?'':h('button',{class:'btn sm','aria-label':'Eliminar a '+u.usuario,title:'Eliminar usuario',onclick:async()=>{if(!confirm('¿Eliminar al usuario «'+u.usuario+'»?\n\nYa no podrá entrar. Sus filas en las hojas se conservan, pero perderá sus hojas privadas.'))return;if(!S.users.remove){toast('Falta subir también claude-shim.js (versión 8).','err');return;}try{await S.users.remove(u.uid);toast('Usuario «'+u.usuario+'» eliminado.');paint();}catch(x){toast(authMsg(x),'err');}}},'🗑 Eliminar'))))))):h('p',{class:'hint'},'Todavía no hay otros usuarios.'),
+      list.length?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Usuario','Nombre','Rol','Campañas','',''].map(x=>h('th',null,x)))),
+        h('tbody',null,list.map(u=>h('tr',null,h('td',{class:'mono'},u.usuario),h('td',null,u.nombre),h('td',null,h('select',{'aria-label':'Rol de '+u.usuario,onchange:async e=>{try{await S.users.setRole(u.uid,e.target.value);toast('Rol actualizado.');}catch(x){toast(authMsg(x),'err');paint();}}},ROLES.map(([v,l])=>h('option',{value:v,selected:u.rol===v},l)))),h('td',null,u.rol==='admin'?h('span',{class:'hint'},'Todas'):h('button',{class:'btn sm','aria-label':'Campañas de '+u.usuario,title:'Elegir las campañas designadas (1 o 2)',onclick:()=>openCamps(u,paint)},campsOf(u.uid).join(', ')||'Asignar')),h('td',null,u.uid===S.auth.uid||u.usuario===S.auth.usuario?'':h('button',{class:'btn sm','aria-label':'Editar a '+u.usuario,title:'Cambiar usuario, contraseña o nombre',onclick:()=>openEditUser(u,paint)},'✏️ Editar')),h('td',null,u.uid===S.auth.uid||u.usuario===S.auth.usuario?'':h('button',{class:'btn sm','aria-label':'Eliminar a '+u.usuario,title:'Eliminar usuario',onclick:async()=>{if(!confirm('¿Eliminar al usuario «'+u.usuario+'»?\n\nYa no podrá entrar. Sus filas en las hojas se conservan, pero perderá sus hojas privadas.'))return;if(!S.users.remove){toast('Falta subir también claude-shim.js (versión 8).','err');return;}try{await S.users.remove(u.uid);{const c=ensureCfg();if(c.userCamps&&c.userCamps[u.uid]){c.userCamps=Object.assign({},c.userCamps);delete c.userCamps[u.uid];saveConfig();}}toast('Usuario «'+u.usuario+'» eliminado.');paint();}catch(x){toast(authMsg(x),'err');}}},'🗑 Eliminar'))))))):h('p',{class:'hint'},'Todavía no hay otros usuarios.'),
       h('div',{class:'field'},h('span',{class:'lab'},'Crear usuario'),h('div',{class:'row'},fu,fn,fp,fr,h('button',{class:'btn primary',onclick:async()=>{
         const usuario=fu.value.trim().toLowerCase();
         if(!/^[a-z0-9._-]{3,30}$/.test(usuario)){toast('El usuario debe tener de 3 a 30 letras, números, punto, guion o guion bajo, sin espacios.','err');return;}
@@ -2190,7 +2231,7 @@ async function restoreFrom(file,m){
   if(!(await confirmBox('Vas a reemplazar TODA la información actual por el respaldo del '+String(obj.fecha||'').slice(0,10)+' ('+lines.join(' · ')+'). Los cambios posteriores a esa fecha se perderán. ¿Continuar?','Restaurar',true)))return;
   const old=sheets().slice();
   const rv=((cfg().rev)||0)+1;for(const k of Object.keys(S.ucfg))S.ucfg[k].sheets=[];
-  S.config={sheets:obj.config.sheets.filter(x=>!x.owner),rev:rv,removed:obj.config.removed||[],links:obj.config.links,fbForm:obj.config.fbForm};
+  {const o=S.config||{};S.config={sheets:obj.config.sheets.filter(x=>!x.owner),rev:rv,removed:obj.config.removed||[],links:obj.config.links,fbForm:obj.config.fbForm,motivos:o.motivos,motivosCamp:o.motivosCamp,userCamps:o.userCamps};}
   for(const x of obj.config.sheets.filter(x=>x.owner)){(S.ucfg[x.owner]||(S.ucfg[x.owner]={sheets:[],rev:0})).sheets.push(x);}
   for(const sh of obj.config.sheets){S.data[sh.id]=obj.data[sh.id]||[];persist(sh.id,true);}
   if(!S.mem)for(const sh of old){if(obj.config.sheets.some(x=>x.id===sh.id))continue;delSheetDocs(sh);delete S.data[sh.id];}
