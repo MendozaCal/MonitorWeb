@@ -420,8 +420,8 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',cCamp:'',status:'busy',err:''};
-const PAGE=100;const APP_V=61;
-const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
+const PAGE=100;const APP_V=62;
+const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'campana',label:'CAMPAÑA',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
 const sheets=()=>{const a=cfg().sheets.slice();for(const k of Object.keys(S.ucfg))for(const x of (S.ucfg[k].sheets||[])){x.owner=k;a.push(x);}
@@ -505,7 +505,7 @@ const AUTO_UP={key:'_up',label:'SUBIDO POR',auto:'up'};
 const colsFor=sh=>{let c=(sh.feedback||sh.batchOf)?sh.columns.concat(AUTO_FB):sh.columns;
 if(isCollab(sh))c=c.concat([AUTO_UP]);return (S.data[sh.id]||[]).some(r=>r._by)?c.concat([AUTO_MOD]):c;};
 const fmtStamp=t=>{if(!t)return '';const d=new Date(t);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
-const stamp=r=>{if(S.me){if(!r._o)r._o=S.isAdmin?'shared':S.uid;const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;if(!r._camp){const mc=myCamps();if(mc.length===1)r._camp=mc[0];}}r._by=S.me;r._at=t;}return r;};
+const stamp=r=>{if(S.me){if(!r._o)r._o=S.isAdmin?'shared':S.uid;const t=new Date().toISOString();if(!r._cby){r._cby=r._by||S.me;r._cat=r._at||t;}r._by=S.me;r._at=t;}return r;};
 const qualOf=r=>r._cby||r._by||'';
 const upName=r=>qualOf(r)||(r._o==='shared'?'Administrador':'');
 const qualTxt=rows=>{const m=new Map();let none=0;for(const r of rows){const q=qualOf(r);if(q)m.set(q,(m.get(q)||0)+1);else none++;}
@@ -1639,6 +1639,7 @@ function ensureEstado(){
   const master=sheetById('dotacion');
   if(S.isAdmin&&master){const rc=master.columns.find(c=>c.key==='region');if(rc&&rc.label!=='REGIÓN / GESTIÓN'){rc.label='REGIÓN / GESTIÓN';ch=true;}}
   for(const sh of sheets()){if(sh.kind==='master'||!(S.isAdmin||sh.owner===S.uid))continue;for(const c of sh.columns)if(c.derived==='region'&&c.label!=='REGIÓN / GESTIÓN'){c.label='REGIÓN / GESTIÓN';ch=true;}}
+  if(S.isAdmin&&master&&!master.campCol){master.campCol=true;ch=true;if(!master.columns.some(c=>c.key==='campana')){const i=master.columns.findIndex(c=>c.key==='region');master.columns.splice(i>=0?i+1:master.columns.length,0,{key:'campana',label:'CAMPAÑA',type:'text'});}}
   if(S.isAdmin&&master&&!master.estCols){master.estCols=true;ch=true;for(const [k,l] of [['estado','ESTADO'],['fecha_baja','FECHA DE BAJA'],['motivo','MOTIVO DE BAJA'],['conflicto','CONFLICTO DE ESTADO']])if(!master.columns.some(c=>c.key===k))master.columns.push({key:k,label:l,type:'text'});}
   for(const sh of sheets()){
     if(sh.kind==='master'||sh.feedback||sh.batchOf||!sh.link||sh.estDone)continue;
@@ -1897,7 +1898,8 @@ function openSheetFromFile(base){
 function openDotSync(mode){
   const fromSrc=false;
   if(!S.isAdmin){toast('Solo el administrador puede actualizar la lista de asesores.','err');return;}
-  const FIELDS=[['documento','Documento / DNI','doc'],['usuario','Usuario / Cuenta E','user'],['nombre','Nombre','name'],['coordinador','Coordinador','coordinador'],['piso','Piso','piso'],['region','Región / Gestión','region']];
+  const FIELDS=[['documento','Documento / DNI','doc'],['usuario','Usuario / Cuenta E','user'],['nombre','Nombre','name'],['coordinador','Coordinador','coordinador'],['piso','Piso','piso'],['region','Región / Gestión','region'],['campana','Campaña','campana']];
+  const SYN_CAMP=['CAMPANA','CAMPANA ASIGNADA','CAMPANAS','CAMPAÑA','CAMPAÑA ASIGNADA','PROCESO','LINEA DE NEGOCIO'];
   const st={sheets:[],removeMissing:false,plan:null};
   const MESES=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SETIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
   const MES_RX=MESES.map(n=>new RegExp(n.slice(0,3)==='SET'?'SETIEMBRE|SEPTIEMBRE|(^|[^A-Z])(SET|SEP)(?![A-Z])':n+'|(^|[^A-Z])'+n.slice(0,3)+'(?![A-Z])'));
@@ -1909,10 +1911,10 @@ function openDotSync(mode){
   const step1=()=>{m.setBody(dropZone(async f=>{try{
       const sh=await readFile(f);if(!sh.length)throw new Error('El archivo no tiene datos.');
       st.sheets=sh.map(s=>{const hr=detectHeader(s.rows,hs=>!!kindOf(hs));const hdr=(s.rows[hr]||[]).map(String);
-        const map={};for(const [k,,syn] of FIELDS){const j=hdr.findIndex(x=>SYN[syn].includes(strip(x)));map[k]=j;}
+        const map={};for(const [k,,syn] of FIELDS){const lst=syn==='campana'?SYN_CAMP:SYN[syn];const j=hdr.findIndex(x=>lst.includes(strip(x)));map[k]=j;}
         const useful=map.documento>=0||map.usuario>=0||map.nombre>=0;
         const mm=monthsOf(s.name),cur=mm.includes(curM),old=mm.length>0&&!cur,baja=/BAJA/.test(strip(s.name)),act=/ACTIVO|ADMINISTRATIVO/.test(strip(s.name))&&!baja;
-        if(baja){map.coordinador=-1;map.piso=-1;map.region=-1;map.fecha_baja=hdr.findIndex(x=>/FECHA.*BAJA|BAJA.*FECHA/.test(strip(x)));map.motivo=hdr.findIndex(x=>/^MOTIVO/.test(strip(x)));}
+        if(baja){map.coordinador=-1;map.piso=-1;map.region=-1;map.campana=-1;map.fecha_baja=hdr.findIndex(x=>/FECHA.*BAJA|BAJA.*FECHA/.test(strip(x)));map.motivo=hdr.findIndex(x=>/^MOTIVO/.test(strip(x)));}
         return {name:s.name,rows:s.rows,hr,hdr,map,useful,cur:cur||act,old,baja,on:useful&&!old&&(cur||act||baja)&&(map.documento>=0||map.usuario>=0)};});
       st.hasCur=st.sheets.some(x=>x.cur&&x.useful&&!x.baja);
       saveCache();step2();}catch(e){toast(e.message||'No se pudo leer el archivo','err');}},'Arrastra aquí el archivo de dotación (.xlsx) o haz clic para elegirlo'),
@@ -2011,13 +2013,10 @@ const scopeOf=sh=>sh.owner||'';
 function scopeOpts(){const m=new Map();for(const s of sheets())if(s.feedback)m.set(scopeOf(s),s.owner?(s.ownerName||'Editor'):'Compartido');return m;}
 function curScope(){const o=scopeOpts();if(S.cScope===null||!o.has(S.cScope))S.cScope=o.has(S.uid)&&!S.isAdmin?S.uid:(o.has('')?'':[...o.keys()][0]);return S.cScope;}
 const scopeSheets=()=>{const c=curScope();return sheets().filter(s=>scopeOf(s)===c);};
-/* Campaña de un registro: la marcada en la fila (_camp); si no, la que sale de su motivo (si solo existe en una campaña); si no, las del usuario que lo subió. */
-const rowCamps=(r,c)=>{
-  if(r._camp&&CAMPS.includes(r._camp))return [r._camp];
-  const gen=new Set(motGen().map(nrm)),hit=new Set();
-  for(const key of [c&&c.m1,c&&c.m2]){const v=nrm(key?r[key]:'');if(!v||gen.has(v))continue;for(const k of CAMPS)if(motCamp(k).some(x=>nrm(x)===v))hit.add(k);}
-  return hit.size?[...hit]:campsOf(r._o);};
-const rowInCamp=(r,k,c)=>{const cs=rowCamps(r,c);return k==='__none'?!cs.length:cs.includes(k);};
+/* Campaña de un asesor: la de la columna CAMPAÑA de la hoja Asesores. */
+const campOfP=p=>{const v=p&&String(p.campana||'').trim();if(!v)return '';return CAMPS.find(k=>nrm(k)===nrm(v))||v;};
+const pInCamp=(p,k)=>{const c=campOfP(p);return k==='__none'?!c:c===k;};
+const campOpts=()=>{const set=new Map();for(const k of CAMPS)set.set(nrm(k),k);for(const r of (S.data.dotacion||[])){const v=String(r.campana||'').trim();if(v&&!set.has(nrm(v)))set.set(nrm(v),v);}return [...set.values()];};
 function conteoData(month){
   const fb=scopeSheets().find(s=>s.feedback);if(!fb)return null;const info=feedbackInfo(fb),c=fb.feedback;
   const map=new Map(),labels=new Map();
@@ -2026,8 +2025,7 @@ function conteoData(month){
     for(const r of S.data[sh.id]||[]){const p=resolveRow(sh,r);const k=rowKey(sh,r,p);if(k&&!map.has(k))map.set(k,mkEntry(p,r,sh,true));}}
   let eval_=0;
   for(const r of S.data[fb.id]||[]){const i=info.get(r._id);if(!i||i.dup||i.mes!==month)continue;
-    if(S.cCamp&&!rowInCamp(r,S.cCamp,c))continue;
-    const p=resolveRow(fb,r);const k=rowKey(fb,r,p)||'?';
+    const p=resolveRow(fb,r);if(S.cCamp&&!pInCamp(p,S.cCamp))continue;const k=rowKey(fb,r,p)||'?';
     let e=map.get(k);if(!e){e=mkEntry(p,r,fb,false);map.set(k,e);}
     e.total++;eval_++;
     const ms=[...new Set([r[c.m1],r[c.m2]].map(x=>String(x??'').trim()).filter(Boolean).map(x=>strip(x)))];
@@ -2063,7 +2061,7 @@ function renderConteo(){
   const fe=h('select',{id:'cEs','aria-label':'Estado',onchange:e=>{S.cEst=e.target.value;render();}},h('option',{value:''},'Todos los estados'),['CRÍTICO','REINCIDENTE','1 error'].map(v=>h('option',{value:v,selected:v===S.cEst},v)));
   const fm=h('select',{id:'cMo','aria-label':'Motivo',onchange:e=>{S.cMot=e.target.value;render();}},h('option',{value:''},'Todos los motivos'),[...d.labels.entries()].sort((a,b)=>a[1].localeCompare(b[1],'es')).map(([k,l])=>h('option',{value:k,selected:k===S.cMot},l)));
   const fc=h('select',{id:'cCa','aria-label':'Calificado por',onchange:e=>{S.cQual=e.target.value;render();}},h('option',{value:''},'Todos los calificadores'),quals.map(v=>h('option',{value:v,selected:v===S.cQual},v)));
-  const fcp=h('select',{id:'cCp','aria-label':'Campaña',onchange:e=>{S.cCamp=e.target.value;render();}},h('option',{value:''},'Todas las campañas'),CAMPS.map(k=>h('option',{value:k,selected:k===S.cCamp},k)),h('option',{value:'__none',selected:S.cCamp==='__none'},'Sin campaña asignada'));
+  const fcp=h('select',{id:'cCp','aria-label':'Campaña',onchange:e=>{S.cCamp=e.target.value;render();}},h('option',{value:''},'Todas las campañas'),campOpts().map(k=>h('option',{value:k,selected:k===S.cCamp},k)),h('option',{value:'__none',selected:S.cCamp==='__none'},'Sin campaña en Asesores'));
   const fclr=conteoNF()?h('button',{class:'btn sm',onclick:()=>{S.cQ=S.cCoord=S.cEst=S.cMot=S.cQual=S.cCamp='';render();}},'✕ Quitar filtros ('+conteoNF()+')'):null;
   const thead=h('thead',null,h('tr',null,['Asesor','Usuario','Coordinador','Total','Máx. repetición','Estado','Calificado por'].map(x=>h('th',{class:'nosort'},x)),mot.map(x=>h('th',{class:'nosort',title:x.l},x.l))));
   const rows=list.map(e=>{const est=e.total===0?'':e.mx>=3?['CRÍTICO','bad']:e.mx===2?['REINCIDENTE','warn']:['1 error','ok'];
@@ -2188,7 +2186,7 @@ async function moveUserData(ou,nu,nombre){
 function openCamps(u,after){
   const cur=new Set(campsOf(u.uid));
   const cbs=CAMPS.map(k=>{const c=h('input',{type:'checkbox',id:'cmp_'+k.replace(/\s/g,'_'),checked:cur.has(k)});return [k,c];});
-  const m=modal({title:'Campañas de «'+u.usuario+'»',sub:'Designa 1 o 2 campañas. Esa persona verá solo los motivos de sus campañas y sus registros se cuentan en ellas.',body:cbs.map(([k,c])=>h('label',{class:'opt'},c,k)).concat([h('p',{class:'hint'},'Si no marcas ninguna, verá todos los motivos y sus registros aparecerán como «Sin campaña asignada» en el Conteo.')]),actions:[]});
+  const m=modal({title:'Campañas de «'+u.usuario+'»',sub:'Designa 1 o 2 campañas. Esa persona verá solo los motivos de sus campañas.',body:cbs.map(([k,c])=>h('label',{class:'opt'},c,k)).concat([h('p',{class:'hint'},'Si no marcas ninguna, verá todos los motivos. El filtro de campaña del Conteo usa la columna CAMPAÑA de la hoja Asesores, no estas campañas.')]),actions:[]});
   m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,onClick:async()=>{
     const sel=cbs.filter(([k,c])=>c.checked).map(([k])=>k);
     if(sel.length>2){toast('Elige como máximo 2 campañas.','err');return;}
