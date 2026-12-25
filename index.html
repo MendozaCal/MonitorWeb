@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style>
+<style>html{color-scheme:light}body{margin:0}[hidden]{display:none!important}/* v64 tarjetas del inicio clicables */
+.kpi.tap{cursor:pointer;transition:transform .12s,box-shadow .12s}.kpi.tap:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.15)}.kpi.tap:active{transform:scale(.97)}.kpi.tap:focus-visible{outline:2px solid #c8102e;outline-offset:2px}
+</style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -420,7 +422,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',cCamp:'',status:'busy',err:''};
-const PAGE=100;const APP_V=62;
+const PAGE=100;const APP_V=64;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'campana',label:'CAMPAÑA',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -1299,32 +1301,44 @@ function openQuickAdd(sh){
   const prev=h('div'),chk=h('input',{type:'checkbox',id:'qaForce',checked:true});
   const others=sheets().filter(s=>s.id!==sh.id&&s.kind!=='master'&&s.link&&!s.src);
   const selO=h('select',{id:'qaFrom','aria-label':'Copiar de otra hoja'},h('option',{value:''},'Copiar la lista de otra hoja…'),others.map(s=>h('option',{value:s.id},s.name)));
-  let items=[];
+  let items=[],missing=[],stat={mine:0,uniq:0};
+  const delChk=h('input',{type:'checkbox',id:'qaDel'}),delTx=h('span',null,''),delL=h('label',{class:'opt'},delChk,delTx);delL.hidden=true;
   const calc=()=>{
     const exRow=new Map();for(const r of S.data[sh.id]||[]){const k=rowKey(sh,r);if(k)exRow.set(k,r);}const ex=new Set(exRow.keys());const seen=new Set();items=[];
     for(const line of ta.value.split(/\n/)){const t=line.split(/[\t;,]/)[0].trim();if(!t)continue;
       const p=lookupToken(t);const key=p?personaKey(p):'T:'+t.toUpperCase();
       let st=p?'Nuevo':'No encontrado';if(seen.has(key))st='Repetido';else if(ex.has(key))st='Ya está en la hoja';seen.add(key);items.push({t,p,st,by:st==='Ya está en la hoja'?upName(exRow.get(key)||{}):''});}
     const n=items.filter(i=>i.st==='Nuevo'||(i.st==='No encontrado'&&chk.checked)).length;
+    {const isMine=r=>r._o===S.uid||(S.isAdmin&&r._o==='shared');const pk=new Set(items.map(i=>i.p?personaKey(i.p):'T:'+i.t.toUpperCase()));
+      const mine=(S.data[sh.id]||[]).filter(isMine);
+      missing=items.length?mine.filter(r=>{const k=rowKey(sh,r);return k&&!pk.has(k);}):[];
+      stat={mine:mine.length,uniq:pk.size};}
+    delL.hidden=!missing.length;delTx.textContent='Eliminar de mi hoja los '+missing.length+' asesor'+(missing.length===1?'':'es')+' que no están en la nueva lista';if(!missing.length)delChk.checked=false;
     prev.replaceChildren(items.length?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Dato','Asesor','Coordinador','Estado'].map(x=>h('th',null,x)))),
       h('tbody',null,items.map(i=>h('tr',null,h('td',{class:'mono'},i.t),h('td',null,i.p?.nombre||'—'),h('td',null,i.p?.coordinador||'—'),h('td',null,h('span',{class:'pill '+(i.st==='Nuevo'?'ok':i.st==='No encontrado'?'warn':'bad')},i.st==='Nuevo'||i.st==='No encontrado'?i.st+(i.p&&i.p.estado==='BAJA'?' · ⛔ BAJA':''):'⚠ '+i.st+(i.by?' · subido por '+i.by:'')))))))):'');
+    if(items.length)prev.prepend(h('div',{class:'banner',style:'background:var(--bg2,#eef);border-color:#bcd'},'📊 Comparación: tienes '+stat.mine+' asesor'+(stat.mine===1?'':'es')+' en esta hoja · pegaste '+stat.uniq+' distintos · nuevos: '+items.filter(i=>i.st==='Nuevo'||i.st==='No encontrado').length+' · ya estaban: '+items.filter(i=>i.st==='Ya está en la hoja').length+' · en tu hoja pero NO en la nueva lista: '+missing.length+'.'));
+    if(missing.length)prev.append(h('div',{class:'banner'},'🔎 Asesores que agregaste antes y no aparecen en la nueva lista ('+missing.length+'):'),h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Dato','Asesor','Coordinador'].map(x=>h('th',null,x)))),
+      h('tbody',null,missing.map(r=>{const p=resolveRow(sh,r);return h('tr',null,h('td',{class:'mono'},(roles.doc&&r[roles.doc])||(roles.user&&r[roles.user])||(roles.name&&r[roles.name])||'—'),h('td',null,p?.nombre||(roles.name&&r[roles.name])||'—'),h('td',null,p?.coordinador||'—'));})))));
     {const bj=items.filter(i=>i.p&&i.p.estado==='BAJA'&&i.st==='Nuevo');if(bj.length)prev.prepend(h('div',{class:'banner'},'⛔ '+bj.length+' asesor(es) figuran en BAJA: '+bj.slice(0,5).map(i=>i.t+(i.p.fecha_baja?' (baja '+i.p.fecha_baja+')':'')).join(', ')+(bj.length>5?'…':'')+'. Se agregan igual, marcados BAJA.'));}
     {const d=items.filter(i=>i.st==='Ya está en la hoja'||i.st==='Repetido');if(d.length)prev.prepend(h('div',{class:'banner'},'⚠ Alerta: '+d.length+' documento(s) repetido(s) — '+d.slice(0,5).map(i=>i.t+(i.by?' (subido por '+i.by+')':'')).join(', ')+(d.length>5?'…':'')+'. No se agregan de nuevo.'));}
-    m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:n?'Agregar '+n+' asesor'+(n===1?'':'es'):'Agregar',primary:true,disabled:!n,onClick:apply}]);};
-  const apply=()=>{const rows=S.data[sh.id]||(S.data[sh.id]=[]);let n=0;
+    m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:(n||delChk.checked)?[n?'Agregar '+n:'',delChk.checked?'eliminar '+missing.length:''].filter(Boolean).join(' y '):'Agregar',primary:true,disabled:!(n||(delChk.checked&&missing.length)),onClick:apply}]);};
+  const apply=async()=>{let rows=S.data[sh.id]||(S.data[sh.id]=[]);let n=0,del=0;
+    if(delChk.checked&&missing.length){const gone=new Set(missing.map(r=>r._id));
+      if(S.downloads){try{await S.downloads.save({filename:'Respaldo eliminados '+sh.name+' '+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify(missing)});}catch(e){if(!confirm('No se pudo guardar el respaldo. ¿Eliminar de todos modos?'))return;}}
+      rows=S.data[sh.id]=rows.filter(r=>!gone.has(r._id));for(const id of gone)S.sel&&S.sel.delete(id);del=gone.size;}
     for(const i of items){if(!(i.st==='Nuevo'||(i.st==='No encontrado'&&chk.checked)))continue;
       const r={_id:uid()};
       if(i.p){if(roles.doc&&i.p.documento)r[roles.doc]=String(i.p.documento);if(roles.user&&i.p.usuario)r[roles.user]=i.p.usuario;if(roles.name&&i.p.nombre)r[roles.name]=i.p.nombre;}
       else{const k=/^E\d+$/i.test(i.t)?'user':/^\d+$/.test(i.t)?'doc':'name';const key=roles[k]||roles.doc||roles.user||roles.name;if(key)r[key]=i.t.trim();}
       rows.push(stamp(r));n++;}
-    persist(sh.id,true);S.page=Math.max(1,Math.ceil(rows.length/PAGE));m.close();refresh();toast('Se agregaron '+n+' asesores.');};
+    persist(sh.id,true);S.page=Math.max(1,Math.ceil(rows.length/PAGE));m.close();refresh();toast('Se agregaron '+n+' asesores'+(del?' y se eliminaron '+del:'')+'.');};
   const m=modal({title:'Agregar asesores a «'+sh.name+'»',sub:'Paso 1: pega '+(isFm(sh)?'los usuarios E':'los DNI o usuarios')+', uno por línea (puedes copiarlos desde Excel). Paso 2: revisa la lista. Paso 3: pulsa «Agregar».',body:[
     h('div',{class:'field'},h('label',{for:'qaTa'},isFm(sh)?'Usuarios (E…)':'DNI o usuarios'),ta),
     others.length?h('div',{class:'row'},selO,h('button',{class:'btn sm',onclick:()=>{const o=sheetById(selO.value);if(!o)return;const ro=getRoles(o);
       const lines=(S.data[o.id]||[]).map(r=>{const p=resolveRow(o,r);return p?(p.documento||p.usuario):(r[ro.doc]||r[ro.user]||'');}).filter(Boolean);
       ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');calc();}},'Cargar lista')):null,
-    h('label',{class:'opt'},chk,'Agregar también los que no estén en Asesores (quedan marcados «Sin enlace»)'),prev]});
-  ta.addEventListener('input',calc);chk.addEventListener('change',calc);calc();}
+    h('label',{class:'opt'},chk,'Agregar también los que no estén en Asesores (quedan marcados «Sin enlace»)'),delL,prev]});
+  ta.addEventListener('input',calc);chk.addEventListener('change',calc);delChk.addEventListener('change',calc);calc();}
 
 
 /* ---- Reemplazar mi listado: conserva los que siguen, agrega nuevos, borra los que ya no están (solo filas propias) ---- */
@@ -1540,7 +1554,7 @@ function renderHome(){
   const lk=getLinks().filter(x=>S.isAdmin||(isFor()?(x.g==='formador'||x.g==='otros'):x.g!=='formador')),grp=(g,t)=>{const a=lk.filter(x=>x.g===g).map(linkBtn).filter(Boolean);return a.length?h('div',{style:'margin-bottom:10px'},h('div',{class:'hint',style:'font-weight:600;margin-bottom:4px'},t),h('div',{class:'bar',style:'gap:6px'},a)):null;};
   const capPanel=isFor()&&mySh.length?h('div',{class:'panel',style:'margin-top:12px'},h('div',{class:'pad'},h('h3',null,'Mis capacitaciones'),h('div',{class:'bar',style:'gap:6px'},mySh.map(x=>h('button',{class:'btn',onclick:()=>setTab(x.id)},'🧑‍🏫 '+x.name+' · '+(S.data[x.id]||[]).length))))):null;
   const lkPanel=h('div',{class:'pad'},h('h3',null,'Formularios y archivos'),grp('control','Control'),grp('feedback','Feedback'),grp('formador','Formadores'),grp('otros','Archivos'),lk.length?null:h('p',{class:'hint'},'Aún no hay enlaces.'),S.isAdmin?h('button',{class:'btn',onclick:openLinks},'Añadir o quitar enlaces'):null);
-  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',{class:'hello'},(new Date().getHours()<12?'🎅 Buenos días, ':new Date().getHours()<19?'🎄 Buenas tardes, ':'🌟 Buenas noches, ')+(S.me||'bienvenido')),S.isAdmin?null:isFor()?h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mySh.length),h('span',null,'capacitaciones')),h('div',{class:'kpi'},h('b',null,asN()),h('span',null,'asesores capacitados'))):h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mine(ctl)),h('span',null,'asesores tuyos')),h('div',{class:'kpi'},h('b',null,mine(fbk)),h('span',null,'feedbacks por pasar')),h('div',{class:'kpi pop'},h('b',null,noMotN()),h('span',null,'sin Motivo 1'),noMotN()?h('button',{class:'btn sm',style:'margin-top:6px',onclick:()=>{S.noMot=true;S.mine=true;goSheet(fbk);}},'Completar'):null)),h('p',{class:'hint'},S.isAdmin?'Aquí puedes administrar los formularios y archivos que ven todos.':'¿Qué quieres hacer hoy? Elige una opción. Si te pierdes, abre «☰ Menú → ¿Cómo se usa?».')),S.isAdmin?null:h('div',{class:'home'},cards)),capPanel,h('div',{class:'panel',style:'margin-top:12px'},lkPanel));}
+  main.replaceChildren(h('div',{class:'panel'},h('div',{class:'pad'},h('h2',{class:'hello'},(new Date().getHours()<12?'🎅 Buenos días, ':new Date().getHours()<19?'🎄 Buenas tardes, ':'🌟 Buenas noches, ')+(S.me||'bienvenido')),S.isAdmin?null:isFor()?h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi'},h('b',null,mySh.length),h('span',null,'capacitaciones')),h('div',{class:'kpi'},h('b',null,asN()),h('span',null,'asesores capacitados'))):h('div',{class:'kpis',style:'margin:10px 0 2px'},h('div',{class:'kpi tap',role:'button',tabindex:0,title:'Ir a Control',onclick:()=>{if(ctl)goSheet(ctl);},onkeydown:e=>{if(e.key==='Enter'&&ctl)goSheet(ctl);}},h('b',null,mine(ctl)),h('span',null,'asesores tuyos')),h('div',{class:'kpi tap',role:'button',tabindex:0,title:'Ir a Feedback',onclick:()=>{if(fbk)goSheet(fbk);},onkeydown:e=>{if(e.key==='Enter'&&fbk)goSheet(fbk);}},h('b',null,mine(fbk)),h('span',null,'feedbacks por pasar')),h('div',{class:'kpi pop tap',role:'button',tabindex:0,title:'Ver los feedbacks sin Motivo 1',onclick:()=>{if(!fbk)return;S.noMot=true;S.mine=true;goSheet(fbk);},onkeydown:e=>{if(e.key==='Enter'&&fbk){S.noMot=true;S.mine=true;goSheet(fbk);}}},h('b',null,noMotN()),h('span',null,'sin Motivo 1'),noMotN()?h('button',{class:'btn sm',style:'margin-top:6px',onclick:e=>{e.stopPropagation();S.noMot=true;S.mine=true;goSheet(fbk);}},'Completar'):null)),h('p',{class:'hint'},S.isAdmin?'Aquí puedes administrar los formularios y archivos que ven todos.':'¿Qué quieres hacer hoy? Elige una opción. Si te pierdes, abre «☰ Menú → ¿Cómo se usa?».')),S.isAdmin?null:h('div',{class:'home'},cards)),capPanel,h('div',{class:'panel',style:'margin-top:12px'},lkPanel));}
 function openHelp(){
   const stepsF=isFor();
   const step=(n,t,d)=>h('div',{class:'hstep'},h('b',null,n),h('div',null,h('div',{style:'font-weight:600'},t),h('div',{class:'hint'},d)));
