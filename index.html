@@ -10,7 +10,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
-<script src="claude-shim.js?v=11"></script>
+<script src="claude-shim.js?v=12"></script>
 <title>Base de Asesores</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -422,7 +422,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',cCamp:'',status:'busy',err:''};
-const PAGE=100;const APP_V=64;
+const PAGE=100;const APP_V=65;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'campana',label:'CAMPAÑA',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
