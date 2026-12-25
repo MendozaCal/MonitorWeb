@@ -2,7 +2,7 @@
    La página llama a claude.use('db' | 'user' | 'auth' | 'users' | 'downloads'). */
 (function () {
   "use strict";
-  window.SHIM_VERSION = 11;
+  window.SHIM_VERSION = 12;
   const cfg = window.FIREBASE_CONFIG;
   const DOMAIN = "@baseweb.local";
   const SUPER = (window.APP_SUPERADMIN || []).map(e => String(e).trim().toLowerCase());
@@ -212,14 +212,27 @@ html.login-on body>*:not(#login-box):not(#scene):not(#lights):not(#snow0){displa
     u.placeholder = "Tu usuario"; u.autocomplete = "username"; u.setAttribute("aria-label", "Usuario"); u.autocapitalize = "none";
     p.placeholder = "Tu contraseña"; p.type = "password"; p.autocomplete = "current-password"; p.setAttribute("aria-label", "Contraseña");
     const show = el("label", "display:flex;gap:8px;align-items:center;font-size:14px;margin:-4px 0 14px;cursor:pointer"); const cb = el("input"); cb.type = "checkbox"; cb.onchange = () => { p.type = cb.checked ? "text" : "password"; }; show.append(cb, document.createTextNode("Mostrar contraseña"));
+    // Recordar contraseña en este dispositivo (opcional)
+    const KS = "ba_cred";
+    const ldC = () => { try { const o = JSON.parse(localStorage.getItem(KS) || "null"); return o && o.u ? { u: o.u, p: o.p ? decodeURIComponent(escape(atob(o.p))) : "" } : null; } catch (e) { return null; } };
+    const svC = (usr, pw) => { try { localStorage.setItem(KS, JSON.stringify({ u: usr, p: btoa(unescape(encodeURIComponent(pw))) })); } catch (e) {} };
+    const clC = () => { try { localStorage.removeItem(KS); } catch (e) {} };
+    const rem = el("label", "display:flex;gap:8px;align-items:center;font-size:14px;margin:-4px 0 14px;cursor:pointer"); const rcb = el("input"); rcb.type = "checkbox";
+    rem.append(rcb, document.createTextNode("Recordar mi contraseña en este dispositivo"));
+    const rnote = mk("p", "margin:-8px 0 14px;font-size:12px;color:#9fb2d3", "Úsalo solo en tu propio equipo o celular.", "lg-m");
+    const saved = ldC(); if (saved) { u.value = saved.u; p.value = saved.p; rcb.checked = !!saved.p; }
     const b = el("button", BTN, "Ingresar"); b.type = "submit";
-    const f = el("form"); f.append(lab("Usuario"), u, lab("Contraseña"), p, show, err, b);
+    const f = el("form"); f.append(lab("Usuario"), u, lab("Contraseña"), p, show, rem, rnote, err, b);
     f.onsubmit = async ev => {
       ev.preventDefault(); err.textContent = "";
       if (!u.value.trim() || !p.value) { err.textContent = "Escribe usuario y contraseña."; return; }
       b.disabled = true; b.textContent = "Ingresando…";
-      try { await auth.signInWithEmailAndPassword(await resolveEmail(u.value), p.value); }
-      catch (e) { err.textContent = loginErr(e); b.disabled = false; b.textContent = "Ingresar"; }
+      try {
+        await auth.signInWithEmailAndPassword(await resolveEmail(u.value), p.value);
+        if (rcb.checked) svC(u.value.trim(), p.value); else { const o = ldC(); if (o) svC(o.u, ""); else svC(u.value.trim(), ""); }
+        try { if (rcb.checked && window.PasswordCredential && navigator.credentials) navigator.credentials.store(new PasswordCredential({ id: u.value.trim(), password: p.value, name: u.value.trim() })); } catch (e2) {}
+      }
+      catch (e) { err.textContent = loginErr(e); if (e && (e.code === "auth/wrong-password" || e.code === "auth/invalid-credential")) clC(); b.disabled = false; b.textContent = "Ingresar"; }
     };
     c.append(brand(), el("h1", OPEN + "font-size:26px;margin:0 0 4px;font-weight:800", "Ingresa a tu cuenta"), mk("p", "margin:0 0 18px;color:#9fb2d3;font-size:14px", "Usa el usuario y la contraseña que te dio tu administrador.", "lg-m"), f, mk("p", "margin:16px 0 0;text-align:center;color:#9fb2d3;font-size:13px", "¿No puedes entrar? Comunícate con tu administrador.", "lg-m"), mk("p", "margin:14px 0 0;text-align:center;color:#7f93b8;font-size:12px", "© 2026 Pablo Andres Mendoza Calle · Todos los derechos reservados", "lg-m"));
     box(c); u.focus();
