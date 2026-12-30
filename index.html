@@ -1,27 +1,16 @@
 <!doctype html>
-<html lang="es" class="emb">
+<html lang="es">
 <head>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html{color-scheme:light}body{margin:0}[hidden]{display:none!important}/* v64 tarjetas del inicio clicables */
 .kpi.tap{cursor:pointer;transition:transform .12s,box-shadow .12s}.kpi.tap:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.15)}.kpi.tap:active{transform:scale(.97)}.kpi.tap:focus-visible{outline:2px solid #c8102e;outline-offset:2px}
-
-/* ===== v66: modo incrustado (estilo AMX: negro, rojo #D7192D, Figtree) ===== */
-html.emb,html.emb[data-theme]{--bg:#F4F4F5;--panel:#fff;--ink:#111;--muted:#5F6368;--line:#E2E2E5;--hdr:#F0F0F2;--alt:#FAFAFB;
-  --accent:#D7192D;--accent-ink:#fff;--accent-soft:#FCE8EA;--sel:#FCE8EA;--bad-bg:#FBE4E6;--bad:#B3121F;--font:'Figtree','Segoe UI',Arial,sans-serif;color-scheme:light}
-html.emb body{background:var(--bg)!important;font-family:var(--font)}
-html.emb #snow,html.emb #bnav,html.emb .copy,html.emb #btnTheme,html.emb #btnAcct,html.emb #btnUsers,html.emb #who,html.emb .top .brand .sub{display:none!important}
-html.emb .top{padding-top:6px}
-html.emb .brand h1{font-family:'Newsreader',Georgia,serif;font-weight:600}
-html.solo #tabs,html.solo .top .brand{display:none!important}
-html.emb .btn.primary,html.emb .tab[aria-selected=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
-html.emb .app{margin-left:0!important;max-width:none}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="radar-config.js"></script>
-<script src="radar-supabase.js?v=1"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script src="claude-shim.js?v=12"></script>
 <title>Base de Asesores</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -433,7 +422,7 @@ const S={db:null,user:null,downloads:null,mem:false,canWrite:true,canStruct:true
   data:{},remote:{master:{},chunks:{}},dirty:{},written:{},nch:{},edv:{},timers:{},chain:{},ver:0,
   tab:'',q:'',fCoord:'',fPiso:'',unl:false,page:1,sel:new Set(),sort:null,editing:false,pending:false,flash:null,
   shellKey:'',month:'',showAll:false,cCoord:'',cCamp:'',status:'busy',err:''};
-const PAGE=100;const APP_V=67;
+const PAGE=100;const APP_V=65;
 const MASTER_COLS=[{key:'documento',label:'DOCUMENTO',type:'text',role:'doc'},{key:'usuario',label:'USUARIO',type:'text',role:'user'},{key:'nombre',label:'NOMBRE',type:'text',role:'name'},{key:'coordinador',label:'COORDINADOR',type:'text'},{key:'piso',label:'PISO',type:'text'},{key:'region',label:'REGIÓN / GESTIÓN',type:'text'},{key:'campana',label:'CAMPAÑA',type:'text'},{key:'estado',label:'ESTADO',type:'text'},{key:'fecha_baja',label:'FECHA DE BAJA',type:'text'},{key:'motivo',label:'MOTIVO DE BAJA',type:'text'},{key:'conflicto',label:'CONFLICTO DE ESTADO',type:'text'}];
 const defaultConfig=()=>({sheets:[{id:'dotacion',name:'Asesores',kind:'master',link:false,multi:false,columns:MASTER_COLS.map(c=>({...c}))}],rev:0});
 const cfg=()=>S.config||defaultConfig();
@@ -471,7 +460,7 @@ const fixMot=(sh,r)=>{const k=motKeys(sh);if(k){const a=String(r[k.m1]??'').trim
 /* Perfiles: Monitor (rol interno «editor») y Formador (rol interno «lector»). Solo comparten la hoja Asesores. */
 const isFor=()=>S.role==='lector';
 const isFm=sh=>!!sh&&(!!sh.fm||sh.only==='formador');
-const hideSheet=sh=>{if(window.RADAR_SOLO)return !sh||sh.id!==window.RADAR_SOLO;if(sh&&sh.src&&!S.isAdmin)return true;if(!sh||S.isAdmin||sh.kind==='master')return false;if(isFor())return !(isFm(sh)&&(!sh.owner||sh.owner===S.uid));return isFm(sh)||(!sh.owner&&!isCollab(sh));};
+const hideSheet=sh=>{if(sh&&sh.src&&!S.isAdmin)return true;if(!sh||S.isAdmin||sh.kind==='master')return false;if(isFor())return !(isFm(sh)&&(!sh.owner||sh.owner===S.uid));return isFm(sh)||(!sh.owner&&!isCollab(sh));};
 const canS=sh=>!!sh&&(S.isAdmin||((S.role==='editor'||(isFor()&&!!sh.fm))&&!!sh.owner&&sh.owner===S.uid));
 /* canW: puede agregar filas. canRow: puede modificar esa fila. En hojas colaborativas (Control, Feedback) el editor agrega y solo modifica lo que subió él. */
 const canW=sh=>!!sh&&(S.isAdmin||(isFor()&&!!sh.fm&&sh.owner===S.uid)||(isFor()&&isFm(sh)&&isCollab(sh))||(S.role==='editor'&&!isFm(sh)&&((!!sh.owner&&sh.owner===S.uid)||(isCollab(sh)&&!sh.feedback))));
@@ -605,12 +594,11 @@ async function saveConfig(){
   try{
     if(S.isAdmin)await S.db.doc('config/main').set(S.config);
     for(const k of Object.keys(S.ucfg)){if(!S.isAdmin&&k!==S.uid)continue;
-      const o=S.ucfg[k];o.rev=(o.rev||0)+1;const str=JSON.stringify([o.sheets||[],o.coords||[]]);
-      if(S.cwritten[k]!==str){await S.db.doc('usheets/'+k).set({sheets:o.sheets||[],rev:o.rev,coords:o.coords||[]});S.cwritten[k]=str;}}
+      const o=S.ucfg[k];o.rev=(o.rev||0)+1;const str=JSON.stringify(o.sheets||[]);
+      if(S.cwritten[k]!==str){await S.db.doc('usheets/'+k).set({sheets:o.sheets||[],rev:o.rev});S.cwritten[k]=str;}}
   }catch(e){toast('No se pudo guardar la estructura de la hoja. Revisa tus permisos.','err');}
   S.cfgSaving=false;}
-let acT=null;
-function applyRemote(){clearTimeout(acT);acT=setTimeout(()=>{try{autoCoords();}catch(e){}},1200);
+function applyRemote(){
   const ids=new Set([...Object.keys(S.remote.master),...Object.keys(S.remote.chunks)]);
   for(const sh of sheets())ids.add(sh.id);
   for(const id of ids){
@@ -627,11 +615,11 @@ function applyRemote(){clearTimeout(acT);acT=setTimeout(()=>{try{autoCoords();}c
 function subscribe(){
   const db=S.db;let loaded=0;
   const timer=setTimeout(()=>{if(!S.cfgLoaded){setStatus('err','No se pudo conectar todavía.');render();}},10000);
-  const err=e=>{const m=(e&&e.code==='invalid_argument')?'Sin permiso para leer estos datos. Revisa tu rol en el sistema.':((e&&e.message)||'Error de conexión');setStatus('err',m);if(e&&e.code==='invalid_argument')toast(m,'err');};
+  const err=e=>{const m=(e&&e.code==='invalid_argument')?'Sin permiso de lectura: publica en Firebase las reglas nuevas (archivo firestore.rules) y recarga con Ctrl+F5.':((e&&e.message)||'Error de conexión');setStatus('err',m);if(e&&e.code==='invalid_argument')toast(m,'err');};
   db.doc('config/main').onSnapshot(s=>{
     if(!S.cfgSaving)S.config=s.exists?s.data():null;
     S.cfgLoaded=true;S.cr++;clearTimeout(timer);S.shellKey='';ensureTab();applyRemote();ensureStd();ensureCollab();ensureNotasSem();ensureEstado();refresh();setStatus('ok');},err);
-  const onU=(k,d)=>{if(S.cfgSaving)return;if(d&&d.sheets){S.ucfg[k]={sheets:d.sheets,rev:d.rev||0,coords:d.coords||[]};S.cwritten[k]=JSON.stringify([d.sheets,d.coords||[]]);}else delete S.ucfg[k];};
+  const onU=(k,d)=>{if(S.cfgSaving)return;if(d&&d.sheets){S.ucfg[k]={sheets:d.sheets,rev:d.rev||0};S.cwritten[k]=JSON.stringify(d.sheets);}else delete S.ucfg[k];};
   const afterU=()=>{S.cr++;S.shellKey='';ensureTab();applyRemote();ensureNotasSem();ensureEstado();refresh();};
   if(S.isAdmin)db.collection('usheets').onSnapshot(snap=>{const seen=new Set();snap.docs.forEach(d=>{seen.add(d.id);onU(d.id,d.data());});for(const k of Object.keys(S.ucfg))if(!seen.has(k)&&!S.cfgSaving)delete S.ucfg[k];afterU();},err);
   else if(S.uid)db.doc('usheets/'+S.uid).onSnapshot(s=>{onU(S.uid,s.exists?s.data():null);afterU();},err);
@@ -645,7 +633,6 @@ function renderStatus(){
   const el=$('#status');el.replaceChildren(h('span',{class:'dot '+(S.status==='busy'?'busy':S.status==='err'?'err':'')}),
     S.mem?'Sin conexión: los cambios no se guardan':S.status==='busy'?'Guardando…':S.status==='err'?(S.err||'Error'):(S.canWrite?'Guardado':'Solo lectura'));}
 function ensureTab(){
-  if(window.RADAR_SOLO){S.tab=window.RADAR_SOLO;return;}
   const cs=sheetById(S.tab);
   const ok=S.tab==='conteo'||(S.tab==='capconteo'&&(isFor()||S.isAdmin))||S.tab==='inicio'||(!!cs&&!hideSheet(cs));
   if(!ok)S.tab=S.role!=='admin'?'inicio':(sheets().find(s=>s.kind!=='master')?.id||'dotacion');}
@@ -694,7 +681,7 @@ function createItems(){
   if(isFor()){it.push({t:'🧑‍🏫 Nueva capacitación',fn:openNewTraining});
     if(cur&&cur.fm&&canW(cur)&&cur.link&&!cur.multi)it.push({t:'➕ Agregar asesores a «'+cur.name+'»',fn:()=>openQuickAdd(cur)});}
   else{
-    if(ctl&&canW(ctl)){if(viaCoords(ctl))it.push({t:'👥 Mis coordinadores',fn:()=>{if(goSheet(ctl))openCoords(ctl);}});else it.push({t:'➕ Agregar asesores a Control',fn:()=>{if(goSheet(ctl))openQuickAdd(ctl);}},{t:'🔄 Reemplazar mi listado de Control',fn:()=>{if(goSheet(ctl))openReplaceList(ctl);}});}
+    if(ctl&&canW(ctl))it.push({t:'➕ Agregar asesores a Control',fn:()=>{if(goSheet(ctl))openQuickAdd(ctl);}},{t:'🔄 Reemplazar mi listado de Control',fn:()=>{if(goSheet(ctl))openReplaceList(ctl);}});
     if(fbk&&canW(fbk))it.push({t:'📝 Nuevo feedback',fn:()=>{if(goSheet(fbk))openRowForm(fbk);}},{t:'📥 Pegar feedback desde Excel',fn:()=>{if(goSheet(fbk))openImport(fbk);}},{t:'📤 Pasar mi feedback al historial',fn:()=>{if(goSheet(fbk))openPass(fbk);}});
     if(S.isAdmin&&S.grp==='formador'||(S.isAdmin&&cur&&cur.fm))it.push({t:'🧑‍🏫 Nueva capacitación',fn:openNewTraining});
     if(S.canCreate||S.mem)it.push({sep:1},{t:'📄 Nueva hoja',fn:openNewSheet});}
@@ -781,7 +768,7 @@ function buildShell(sh){
   const note=sh.batchOf?'Lote de feedback que va rotando. Aquí ves si el asesor ya cometió el mismo motivo este mes (cuenta el historial). Cuando lo revises, pásalo al historial: no se duplican registros y estas filas aún no entran al Monitoreo mensual.':master?'Lista única de asesores. Las demás hojas toman de aquí el nombre, coordinador, piso y región; no hay que buscar nada.'
     :(sh.link?'Escribe solo el DNI o usuario: el nombre, coordinador, piso y región se completan solos desde Asesores.':'Hoja libre, sin enlace a Asesores.');
   const roNote=(canW(sh)&&isCollab(sh)&&!S.isAdmin)?' (Puedes agregar filas; solo modificas las que subiste tú.)':canW(sh)?'':(sh.feedback&&isCollab(sh)?' (Historial: solo lectura. El administrador lo gestiona.)':(master?' (Solo lectura: solo el administrador modifica esta lista.)':sh.owner?' (Solo lectura.)':' (Hoja compartida: solo lectura.)'));
-  const friendly=(!S.isAdmin)?(sh.batchOf?'Aquí cargas tu feedback. Cuando lo revises, pásalo al historial con el botón azul: solo se pasa lo que tú subiste.':isFm(sh)?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega el usuario E de cada uno y listo: el DNI, nombre, coordinador, piso y región salen solos.':(viaCoords(sh))?'Estos son los asesores de los coordinadores que elegiste. Pulsa «👥 Mis coordinadores» para cambiar la selección.':(isCollab(sh)&&!sh.feedback&&!sh.multi)?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega los DNI y listo: el nombre y el coordinador salen solos. Para anotar un SOT, abre «Filtros y semanas» y elige la semana.':(sh.feedback?'Historial de feedback: aquí solo puedes mirar.':master?'Lista de todos los asesores: aquí solo puedes mirar.':(canW(sh)?null:'Aquí solo puedes mirar.'))):null;
+  const friendly=(!S.isAdmin)?(sh.batchOf?'Aquí cargas tu feedback. Cuando lo revises, pásalo al historial con el botón azul: solo se pasa lo que tú subiste.':isFm(sh)?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega el usuario E de cada uno y listo: el DNI, nombre, coordinador, piso y región salen solos.':(isCollab(sh)&&!sh.feedback&&!sh.multi)?'Estos son los asesores que tú agregaste. Pulsa «+ Agregar asesores», pega los DNI y listo: el nombre y el coordinador salen solos. Para anotar un SOT, abre «Filtros y semanas» y elige la semana.':(sh.feedback?'Historial de feedback: aquí solo puedes mirar.':master?'Lista de todos los asesores: aquí solo puedes mirar.':(canW(sh)?null:'Aquí solo puedes mirar.'))):null;
   const search=h('input',{type:'search',id:'q',placeholder:'Buscar en la hoja…',value:S.q,'aria-label':'Buscar',oninput:e=>{S.q=e.target.value;S.page=1;renderTable();}});
   const lean=!S.isAdmin;const extra=h('div',{class:'bar',style:'display:contents'});extra.hidden=lean&&!S.showFilt;
   const bar=h('div',{class:'bar'},search);
@@ -808,8 +795,7 @@ function buildShell(sh){
   const P=(t,fn,title)=>acts.append(h('button',{class:'btn primary',title:title||null,onclick:fn},t));
   const M=(t,fn,title,cls)=>more.push({t,fn,title,cls});
   /* Botones a la vista: solo lo que se usa todos los días. El resto va en «⋯ Más». */
-  if(link1&&viaCoords(sh))P('👥 Mis coordinadores'+(myCoords().length?' ('+myCoords().length+')':''),()=>openCoords(sh),'Elige los coordinadores que observas; sus asesores salen de la hoja Asesores');
-  else if(link1)P('＋ Agregar asesores',()=>openQuickAdd(sh));
+  if(link1)P('＋ Agregar asesores',()=>openQuickAdd(sh));
   if(master&&S.isAdmin)P('Actualizar dotación',()=>openDotSync(),'Sube tu archivo de dotación y actualiza la lista');
   if(W&&!simple&&!master&&!link1&&!pasteOnly)P(sh.multi?'＋ Nuevo registro':'＋ Nueva fila',()=>openRowForm(sh));
   if(W&&!master&&pasteOnly)P('Pegar desde Excel',()=>openImport(sh));
@@ -817,7 +803,7 @@ function buildShell(sh){
   if(master){const nc=(S.data.dotacion||[]).filter(r=>r.conflicto).length;if(nc)acts.append(h('button',{class:'btn',style:'border-color:#f5a300',onclick:openConflicts},'⚠ Conflictos de estado ('+nc+')'));}
   /* ⋯ Más */
   if(master&&S.isAdmin)M('✏️ Editar hojas de dotación',()=>openDotSync('edit'));
-  if(link1&&!pasteOnly&&!viaCoords(sh))M('🔄 Reemplazar mi listado',()=>openReplaceList(sh),'Pega tu nuevo listado: conserva los que siguen, agrega los nuevos y borra los que ya no están');
+  if(link1&&!pasteOnly)M('🔄 Reemplazar mi listado',()=>openReplaceList(sh),'Pega tu nuevo listado: conserva los que siguen, agrega los nuevos y borra los que ya no están');
   if(W&&!simple&&!master&&!pasteOnly)M('📥 Importar desde Excel',()=>openImport(sh));
   if(W&&!master&&pasteOnly)M('📝 Nuevo feedback (formulario)',()=>openRowForm(sh));
   if(W&&!simple&&!pasteOnly&&!master)M('✍️ Llenar una columna (varias filas)',()=>openBulk(sh),'Escribe un mismo dato en las filas seleccionadas o en todas las visibles');
@@ -921,7 +907,7 @@ function renderTableBase(){
   const keep={l:S.ui.tbl.scrollLeft,t:S.ui.tbl.scrollTop};
   if(!total){S.ui.tbl.replaceChildren(h('div',{class:'empty'},h('h3',null,'Esta hoja está vacía'),
     h('p',null,master?'Carga la lista de asesores desde tu archivo de dotación.':'Agrega asesores o pega las filas desde Excel.'),
-    canW(sh)?h('div',{class:'bar',style:'justify-content:center'},master?h('button',{class:'btn primary',onclick:openDotSync},'Cargar dotación desde archivo'):h('button',{class:'btn primary',onclick:()=>sh.link&&!sh.multi?(viaCoords(sh)?openCoords(sh):openQuickAdd(sh)):openRowForm(sh)},'Empezar'),h('button',{class:'btn',onclick:()=>openImport(sh)},'Pegar desde Excel')):null));
+    canW(sh)?h('div',{class:'bar',style:'justify-content:center'},master?h('button',{class:'btn primary',onclick:openDotSync},'Cargar dotación desde archivo'):h('button',{class:'btn primary',onclick:()=>sh.link&&!sh.multi?openQuickAdd(sh):openRowForm(sh)},'Empezar'),h('button',{class:'btn',onclick:()=>openImport(sh)},'Pegar desde Excel')):null));
     S.ui.pager.replaceChildren();updateSel(sh,recs);return;}
   if(!recs.length){S.ui.tbl.replaceChildren(h('table',null,buildHead(sh,cols,recs,master,fbi),h('tbody',null,h('tr',null,h('td',{colspan:cols.length+3,style:'padding:24px;text-align:center'},h('b',{style:'display:block;font-size:30px'},'🔍'),'No encontré nada con esa búsqueda o esos filtros. ',nFilt()?h('button',{class:'btn sm',onclick:()=>{S.colF={};S.page=1;renderTable();}},'Quitar filtros de columna'):null)))));S.ui.pager.replaceChildren();updateSel(sh,recs);restoreFocus();return;}
   const thead=buildHead(sh,cols,recs,master,fbi);
@@ -1355,62 +1341,6 @@ function openQuickAdd(sh){
   ta.addEventListener('input',calc);chk.addEventListener('change',calc);delChk.addEventListener('change',calc);calc();}
 
 
-
-/* ---- v67: el monitor elige coordinadores (hoja Asesores) en vez de pegar listas de asesores ---- */
-const isCtl=sh=>!!sh&&!sh.owner&&(sh.id==='control'||nrm(sh.name)==='control');
-const viaCoords=sh=>!S.isAdmin&&S.role==='editor'&&isCtl(sh);
-const coordKey=v=>nrm(String(v||'').trim());
-const myCoords=()=>{const u=S.ucfg[S.uid];return u&&Array.isArray(u.coords)?u.coords:[];};
-function coordList(){const m=new Map();
-  for(const p of S.data.dotacion||[]){const c=String(p.coordinador||'').trim();if(!c)continue;let o=m.get(coordKey(c));if(!o){o={name:c,n:0};m.set(coordKey(c),o);}if(p.estado!=='BAJA')o.n++;}
-  return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name,'es'));}
-function coordPlan(sh,coords){
-  const sel=new Set(coords.map(coordKey));const all=S.data[sh.id]||[];
-  const mine=all.filter(r=>r._o===S.uid);const have=new Set(),otherKey=new Map();
-  for(const r of mine){const k=rowKey(sh,r);if(k)have.add(k);}
-  for(const r of all){if(r._o===S.uid)continue;const k=rowKey(sh,r);if(k&&!otherKey.has(k))otherKey.set(k,r);}
-  const add=[],other=[],want=new Set();
-  for(const p of S.data.dotacion||[]){if(p.estado==='BAJA'||!sel.has(coordKey(p.coordinador)))continue;const k=personaKey(p);if(want.has(k))continue;want.add(k);
-    if(have.has(k))continue;if(otherKey.has(k)){other.push({p,by:upName(otherKey.get(k))});continue;}add.push(p);}
-  const del=mine.filter(r=>{const p=resolveRow(sh,r);return p&&!sel.has(coordKey(p.coordinador));});
-  return {add,other,del,keep:mine.length-del.length};}
-function coordAddRows(sh,list){const roles=getRoles(sh),rows=S.data[sh.id]||(S.data[sh.id]=[]);
-  for(const p of list){const r={_id:uid()};if(roles.doc&&p.documento)r[roles.doc]=String(p.documento);if(roles.user&&p.usuario)r[roles.user]=p.usuario;if(roles.name&&p.nombre)r[roles.name]=p.nombre;rows.push(stamp(r));}}
-function autoCoords(){
-  if(!S.cfgLoaded||S.mem||S.isAdmin||S.role!=='editor')return;
-  const sh=sheets().find(isCtl);if(!sh||S.dirty[sh.id]||S.editing||!(S.data.dotacion||[]).length)return;
-  const co=myCoords();if(!co.length)return;
-  const pl=coordPlan(sh,co);
-  if(pl.add.length){coordAddRows(sh,pl.add);persist(sh.id,true);S.page=1;refresh();toast('Se agregaron '+pl.add.length+' asesores nuevos de tus coordinadores.');}
-  else if(pl.del.length&&!S.coordWarn){S.coordWarn=true;toast(pl.del.length+' asesor(es) ya no figuran con tus coordinadores en Asesores. Revísalos en «👥 Mis coordinadores».','err');}}
-function openCoords(sh){
-  const list=coordList();const sel=new Set(myCoords().map(coordKey));
-  const roles=getRoles(sh);const idCols=new Set(Object.values(roles));
-  const hasData=r=>sh.columns.some(c=>!c.derived&&c.type!=='calc'&&!idCols.has(c.key)&&String(r[c.key]??'').trim()!=='');
-  const q=h('input',{type:'search',placeholder:'Buscar coordinador…','aria-label':'Buscar coordinador'});
-  const box=h('div',{class:'scroll',style:'max-height:42vh;overflow:auto'});
-  const sum=h('div'),okL=h('label',{class:'opt'},h('input',{type:'checkbox',id:'coOk'}),'Entiendo que se quitarán esas filas con lo que tenían anotado.');okL.hidden=true;const ok=okL.querySelector('input');
-  let plan=null;
-  const cur=()=>list.filter(c=>sel.has(coordKey(c.name))).map(c=>c.name);
-  const drawList=()=>{const t=nrm(q.value);box.replaceChildren(...list.filter(c=>!t||nrm(c.name).includes(t)).map(c=>{
-    const cb=h('input',{type:'checkbox',checked:sel.has(coordKey(c.name)),onchange:e=>{if(e.target.checked)sel.add(coordKey(c.name));else sel.delete(coordKey(c.name));calc();}});
-    return h('label',{class:'opt',style:'display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line)'},cb,h('span',{style:'flex:1'},c.name),h('small',{class:'hint'},c.n+' asesores'));}));};
-  const calc=()=>{plan=coordPlan(sh,cur());const delData=plan.del.filter(hasData).length;
-    sum.replaceChildren(...[h('div',{class:'kpis'},[['Coordinadores',sel.size],['Asesores que se agregan',plan.add.length],['Se quitan',plan.del.length],['Quitan con datos anotados',delData]].map(([l,n])=>h('div',{class:'kpi'},h('b',null,n),h('span',null,l)))),
-      plan.other.length?h('div',{class:'banner'},'⚠ '+plan.other.length+' asesor(es) ya los tiene otro monitor y no se agregan: '+plan.other.slice(0,4).map(i=>(i.p.usuario||i.p.documento)+(i.by?' ('+i.by+')':'')).join(', ')+(plan.other.length>4?'…':'')):null,
-      plan.del.length?h('div',{class:'banner'},'🗑 Se quitarán '+plan.del.length+' fila(s) de coordinadores que dejaste de elegir'+(delData?' ('+delData+' con SOT/ticket/ID/fecha/notas)':'')+'. Se baja un respaldo antes de quitar.'):null].filter(Boolean));
-    okL.hidden=!plan.del.length;if(!plan.del.length)ok.checked=false;setBtn();};
-  const setBtn=()=>{const can=plan&&(!plan.del.length||ok.checked);m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Guardar',primary:true,disabled:!can,onClick:apply}]);};
-  const apply=async()=>{
-    if(plan.del.length&&S.downloads){try{await S.downloads.save({filename:'Respaldo quitados '+sh.name+' '+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify(plan.del)});}catch(e){if(!confirm('No se pudo guardar el respaldo. ¿Quitar de todos modos?'))return;}}
-    const gone=new Set(plan.del.map(r=>r._id));S.data[sh.id]=(S.data[sh.id]||[]).filter(r=>!gone.has(r._id));for(const id of gone)S.sel&&S.sel.delete(id);
-    coordAddRows(sh,plan.add);
-    const u=S.ucfg[S.uid]||(S.ucfg[S.uid]={sheets:[],rev:0});u.coords=cur();
-    persist(sh.id,true);S.page=1;m.close();await saveConfig();refresh();
-    toast('Listo: '+plan.add.length+' asesores agregados, '+plan.del.length+' quitados.');};
-  const m=modal({title:'Mis coordinadores',wide:true,sub:'Marca los coordinadores que observas. Tus asesores salen solos de la hoja Asesores: los nuevos entran en blanco y, si cambian de coordinador o se retiran, te avisamos.',body:[h('div',{class:'field'},q),box,sum,okL]});
-  q.addEventListener('input',drawList);ok.addEventListener('change',setBtn);drawList();calc();}
-
 /* ---- Reemplazar mi listado: conserva los que siguen, agrega nuevos, borra los que ya no están (solo filas propias) ---- */
 function openReplaceList(sh){
   const roles=getRoles(sh);
@@ -1617,7 +1547,7 @@ function renderHome(){
   const cardsF=[card('➕','Crear una capacitación','Cada capacitación es una hoja con su nombre. Todas tienen el mismo formato.','Nueva capacitación',openNewTraining,mySh.length+' capacitaciones',false),
 ];
   const cards=isFor()?cardsF:[
-    (ctl&&viaCoords(ctl))?card('👥','Mis coordinadores','Marca los coordinadores que observas. Tus asesores salen solos de la hoja Asesores.','Elegir coordinadores',()=>{if(goSheet(ctl))openCoords(ctl);},mine(ctl)+' asesores tuyos'+(myCoords().length?' · '+myCoords().length+' coord.':''),false):card('➕','Agregar mis asesores','Pega los DNI de los asesores que supervisas. El nombre y el coordinador salen solos.','Agregar asesores',()=>{if(goSheet(ctl))openQuickAdd(ctl);},ctl?mine(ctl)+' asesores tuyos':'',!ctl),
+    card('➕','Agregar mis asesores','Pega los DNI de los asesores que supervisas. El nombre y el coordinador salen solos.','Agregar asesores',()=>{if(goSheet(ctl))openQuickAdd(ctl);},ctl?mine(ctl)+' asesores tuyos':'',!ctl),
     card('📝','Anotar SOT / ticket de la semana','Abre tus asesores y escribe el SOT, ticket, ID y fecha. Marca la semana que quieres ver.','Ir a mis asesores',()=>{S.mine=true;S.showFilt=true;goSheet(ctl);},'',!ctl),
     card('📋','Cargar mi feedback','Registra un feedback nuevo. El motivo se elige de una lista.','Nuevo feedback',()=>{if(goSheet(fbk))openRowForm(fbk);},fbk?mine(fbk)+' por pasar':'',!fbk),
     card('📤','Pasar mi feedback al historial','Cuando termines de revisar tu feedback, mándalo al historial. Solo se pasa lo que tú subiste.','Pasar al historial',()=>{if(goSheet(fbk))openPass(fbk);},'',!fbk)];
@@ -1629,7 +1559,7 @@ function openHelp(){
   const stepsF=isFor();
   const step=(n,t,d)=>h('div',{class:'hstep'},h('b',null,n),h('div',null,h('div',{style:'font-weight:600'},t),h('div',{class:'hint'},d)));
   const m=modal({title:'¿Cómo se usa?',sub:'Cuatro pasos para el trabajo de todos los días.',wide:true,body:[
-    ...(stepsF?[step('1','Crea una capacitación','En «Inicio» pulsa «Nueva capacitación» y ponle el nombre de la capacitación que vas a dar. Se crea una hoja con el mismo formato que las demás.'),step('2','Agrega a los asesores','Dentro de la hoja pulsa «+ Agregar asesores» y pega los usuarios E, uno por línea. El DNI, nombre, coordinador y región salen solos.'),step('3','Mira el conteo','En «Conteo capacitaciones» ves cuántos asesores recibieron cada capacitación y cuántas capacitaciones tiene cada asesor.')]:[step('1','Elige tus coordinadores','En «Inicio» pulsa «Elegir coordinadores» y marca los que observas. Tus asesores salen solos de la hoja Asesores; si entra alguien nuevo a ese coordinador, se agrega solo.'),
+    ...(stepsF?[step('1','Crea una capacitación','En «Inicio» pulsa «Nueva capacitación» y ponle el nombre de la capacitación que vas a dar. Se crea una hoja con el mismo formato que las demás.'),step('2','Agrega a los asesores','Dentro de la hoja pulsa «+ Agregar asesores» y pega los usuarios E, uno por línea. El DNI, nombre, coordinador y región salen solos.'),step('3','Mira el conteo','En «Conteo capacitaciones» ves cuántos asesores recibieron cada capacitación y cuántas capacitaciones tiene cada asesor.')]:[step('1','Agrega tus asesores','En «Inicio» pulsa «Agregar asesores». Pega los DNI (uno por línea) y pulsa Agregar. Si algún DNI ya lo subió otra persona, te avisa en rojo.'),
     step('2','Anota las revisiones','Entra a «Control», pulsa «Filtros y semanas» y marca la semana. Escribe el SOT, ticket, ID y fecha haciendo clic en la celda. Solo puedes cambiar las filas que subiste tú.'),
     step('3','Carga y pasa tu feedback','En «Feedback» agrega tu registro (el motivo se elige de una lista) y, al terminar, pulsa «Pasar al historial». Solo pasa lo tuyo.'),
     step('4','Mira el conteo','En «Monitoreo mensual» ves cuántos errores tiene cada asesor y quién calificó.')]),
@@ -2318,46 +2248,16 @@ async function restoreFrom(file,m){
   for(const sh of obj.config.sheets){S.data[sh.id]=obj.data[sh.id]||[];persist(sh.id,true);}
   if(!S.mem)for(const sh of old){if(obj.config.sheets.some(x=>x.id===sh.id))continue;delSheetDocs(sh);delete S.data[sh.id];}
   S.sel=new Set();S.q='';S.fCoord='';S.fPiso='';S.page=1;S.sort=null;S.colF={};ensureTab();await saveConfig();toast('Respaldo restaurado.');}
-
-/* ---- v66: importar el respaldo de la versión anterior (Firebase) y asignar cada fila al perfil de la base ---- */
-async function openImportFB(file){
-  let obj;try{obj=JSON.parse(await file.text());}catch(e){toast('El archivo no es un respaldo válido.','err');return;}
-  if(!obj||obj.app!=='base-asesores'||!obj.config||!Array.isArray(obj.config.sheets)||!obj.data){toast('Ese archivo no parece un respaldo de RADAR.','err');return;}
-  const perf=(S.perfiles||[]).filter(p=>['monitor','formador','todopoderoso'].includes(p.rol));
-  const porNombre=new Map();for(const p of perf)porNombre.set(nName(p.nombre),p);
-  const old=new Map();
-  const nota=(o,n)=>{if(!o||o==='shared')return;let x=old.get(o);if(!x){x={n:0,nom:new Map()};old.set(o,x);}x.n++;if(n)x.nom.set(n,(x.nom.get(n)||0)+1);};
-  for(const sh of obj.config.sheets){if(sh.owner)nota(sh.owner,sh.ownerName);for(const r of obj.data[sh.id]||[])nota(r._o,r._cby||r._by);}
-  const pick=new Map();
-  const sel=(o,x)=>{const nombres=[...x.nom.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]);let p=null;for(const n of nombres){p=porNombre.get(nName(n));if(p)break;}
-    const s=h('select',{'aria-label':'Perfil de '+(nombres[0]||o)},h('option',{value:''},'No importar sus datos'),h('option',{value:'shared'},'Dejar como compartido (solo administrador)'),perf.map(q=>h('option',{value:q.id,selected:p&&p.id===q.id},q.codigo+' · '+q.nombre+' ('+q.rol+')')));
-    pick.set(o,s);return s;};
-  const filas=[...old.entries()].map(([o,x])=>{const nom=[...x.nom.entries()].sort((a,b)=>b[1]-a[1])[0];return h('tr',null,h('td',null,nom?nom[0]:'(sin nombre)'),h('td',null,x.n),h('td',null,sel(o,x)));});
-  const lines=obj.config.sheets.map(x=>x.name+': '+((obj.data[x.id]||[]).length));
-  const m=modal({title:'Importar respaldo de la versión anterior',wide:true,sub:'Cada persona de la versión anterior se asigna a su perfil de la base. Ya se propuso el perfil por nombre; revísalo. '+lines.join(' · '),
-    body:[old.size?h('div',{class:'scroll'},h('table',{class:'mini'},h('thead',null,h('tr',null,['Nombre en el respaldo','Filas / hojas','Perfil en la base'].map(t=>h('th',null,t)))),h('tbody',null,filas))):h('p',{class:'hint'},'Todo el respaldo es compartido (sin dueños). Se importará tal cual.')]});
-  m.setActions([{label:'Cancelar',onClick:()=>m.close()},{label:'Importar',primary:true,onClick:async()=>{
-    const map=new Map();for(const [o,s] of pick)map.set(o,s.value);
-    const to=o=>{if(!o||o==='shared')return 'shared';const v=map.get(o);return v===undefined?'shared':v;};
-    const keep=[];for(const sh of obj.config.sheets){if(sh.owner){const v=to(sh.owner);if(!v||v==='shared'){if(v==='')continue;delete sh.owner;}else sh.owner=v;}keep.push(sh);}
-    obj.config.sheets=keep;
-    for(const sh of keep){obj.data[sh.id]=(obj.data[sh.id]||[]).map(r=>{const v=to(r._o);if(v==='')return null;r._o=v;return r;}).filter(Boolean);}
-    m.close();
-    await restoreFrom(new Blob([JSON.stringify(obj)],{type:'application/json'}),{close(){}});}}]);
-}
 function openBackup(){
   const lb=lastBackup();
-  const inp=h('input',{type:'file',accept:'.json,application/json',hidden:true,id:'bkFile'});const inp2=h('input',{type:'file',accept:'.json,application/json',hidden:true,id:'bkFile2'});
+  const inp=h('input',{type:'file',accept:'.json,application/json',hidden:true,id:'bkFile'});
   const m=modal({title:'Respaldo en tu computadora',sub:lb?'Último respaldo desde este navegador: '+fmtDate(lb):'Aún no has descargado un respaldo desde este navegador.',body:[
     h('div',{class:'field'},h('b',null,'Respaldo completo (.json)'),h('p',{class:'hint'},'Guarda todas las hojas, columnas y datos en un archivo. Sirve para volver atrás o pasar la información a otra copia de la página.'),
       h('div',null,h('button',{class:'btn primary',disabled:!S.downloads,onclick:downloadBackup},'Descargar respaldo'))),
     h('div',{class:'field'},h('b',null,'Copia en Excel (.xlsx)'),h('p',{class:'hint'},'Una hoja por cada sección, para abrirla en Excel. No sirve para restaurar.'),
       h('div',null,h('button',{class:'btn',disabled:!S.downloads,onclick:()=>exportSheets(sheets())},'Descargar Excel'))),
     S.isAdmin?h('div',{class:'field'},h('b',null,'Restaurar desde un respaldo'),h('p',{class:'hint'},'Reemplaza toda la información actual por la del archivo .json. Antes de aplicar se pide confirmación.'),
-      h('div',null,h('button',{class:'btn danger',onclick:()=>inp.click()},'Elegir archivo de respaldo…'),inp)):null,
-    S.isAdmin?h('div',{class:'field'},h('b',null,'Importar respaldo de la versión anterior'),h('p',{class:'hint'},'Para pasar los datos del RADAR anterior (Firebase). Asigna cada fila a su perfil por nombre y te deja corregirlo antes de importar.'),
-      h('div',null,h('button',{class:'btn',onclick:()=>inp2.click()},'Importar respaldo anterior…'),inp2)):null]});
-  inp2.addEventListener('change',()=>{if(inp2.files[0]){m.close();openImportFB(inp2.files[0]);}});
+      h('div',null,h('button',{class:'btn danger',onclick:()=>inp.click()},'Elegir archivo de respaldo…'),inp)):null]});
   inp.addEventListener('change',()=>{if(inp.files[0])restoreFrom(inp.files[0],m);});}
 
 /* ============ arranque ============ */
@@ -2366,14 +2266,13 @@ async function boot(){
   let claude=window.claude;
   const use=async n=>{try{return claude&&claude.use?await claude.use(n):null;}catch(e){return null;}};
   S.db=await use('db');S.user=await use('user');S.downloads=await use('downloads');
-  S.auth=await use('auth');S.users=await use('users');S.perfiles=(await use('perfiles'))||[];
+  S.auth=await use('auth');S.users=await use('users');
   if(S.user){try{const c=await S.user.can('data.write');S.canWrite=c!==false;}catch(e){}try{S.canStruct=!!(await S.user.canEdit());}catch(e){}
     try{const me=S.user.me?await S.user.me():null;S.me=(me&&me.name)||'';S.uid=(me&&me.id)||'';}catch(e){S.me='';}
     S.isAdmin=S.auth?S.auth.role==='admin':S.canStruct;S.role=S.isAdmin?'admin':(((S.auth&&S.auth.role)==='lector')||!S.canWrite?'lector':'editor');S.canCreate=true;
-    S.mine=!S.isAdmin;S.showFilt=S.isAdmin;if(S.role!=='admin')S.tab='inicio';
-    if(window.RADAR_SOLO){S.tab=window.RADAR_SOLO;document.documentElement.classList.add('solo');}}
+    S.mine=!S.isAdmin;S.showFilt=S.isAdmin;if(S.role!=='admin')S.tab='inicio';}
   setupAccountUI();
-  {const w=$('#who');if(w)w.textContent=(w.textContent?w.textContent+' · ':'')+'v'+APP_V;try{document.title='RADAR v'+APP_V;}catch(e){}}
+  {const w=$('#who');if(w)w.textContent=(w.textContent?w.textContent+' · ':'')+'v'+APP_V;}
   if(S.db&&!(window.SHIM_VERSION>=5))$('#banner').replaceChildren(h('div',{class:'banner'},'⚠ Falta actualizar el archivo claude-shim.js en GitHub (versión nueva). Hasta entonces algunas hojas pueden verse vacías o no guardar.'));
   if(!S.db){S.mem=true;S.config=defaultConfig();S.cfgLoaded=true;S.data.dotacion=[];
     $('#banner').replaceChildren(h('div',{class:'banner'},'No hay conexión con la base de datos (¿iniciaste sesión?). Puedes probar la página, pero los cambios no se guardan.'));
